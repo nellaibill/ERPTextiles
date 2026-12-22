@@ -49,17 +49,46 @@ export class Api {
     const supplier = await this.call<{ id: number }>('POST', '/masters/parties', {
       id: 0, name: `E2E supplier ${tag}`, type: 'Supplier', stateCode: '33', creditLimit: 0, creditDays: 0, openingBalance: 0, isActive: true, version: 0,
     })
-    const today = new Date().toLocaleDateString('en-CA')
-    const draft = await this.call<{ id: number }>('POST', '/docs', {
-      id: 0, type: 'PurchaseInvoice', channel: 'Wholesale', date: today, locationId: await this.showroom(), partyId: supplier.id,
-      reference: tag, referenceDate: today, status: 'Draft', isInterState: false, priceIncludesTax: false, agentCommissionPercent: 0,
-      grossAmount: 0, lineDiscount: 0, billDiscount: 0, taxableAmount: 0, cgst: 0, sgst: 0, igst: 0, otherCharges: 0, roundOff: 0, netAmount: 0,
-      tendered: 0, changeGiven: 0, payments: [], version: 0,
-      lines: [{ id: 0, variantId: item.variants[0].id, qty, rate: Math.round(salePrice * 0.6), discountPercent: 0, discountAmount: 0, trackLots: false,
-        taxableAmount: 0, taxRate: 0, cgst: 0, sgst: 0, igst: 0, lineTotal: 0 }],
-    })
-    await this.call('POST', `/docs/${draft.id}/post`)
+    await this.postDoc(this.doc('PurchaseInvoice', supplier.id, [{ variantId: item.variants[0].id, qty, rate: Math.round(salePrice * 0.6) }], { reference: tag }))
     return { sku: item.variants[0].sku, name: item.name, variantId: item.variants[0].id }
+  }
+
+  private doc(type: string, partyId: number | null, lines: { variantId: number; qty: number; rate: number }[], extra: Record<string, unknown> = {}) {
+    const today = new Date().toLocaleDateString('en-CA')
+    return {
+      id: 0, type, channel: 'Wholesale', date: today, partyId, referenceDate: type === 'PurchaseInvoice' ? today : null, status: 'Draft',
+      isInterState: false, priceIncludesTax: false, agentCommissionPercent: 0, grossAmount: 0, lineDiscount: 0, billDiscount: 0, taxableAmount: 0,
+      cgst: 0, sgst: 0, igst: 0, otherCharges: 0, roundOff: 0, netAmount: 0, tendered: 0, changeGiven: 0, payments: [], version: 0,
+      lines: lines.map((l) => ({ id: 0, ...l, discountPercent: 0, discountAmount: 0, trackLots: false, taxableAmount: 0, taxRate: 0, cgst: 0, sgst: 0, igst: 0, lineTotal: 0 })),
+      ...extra,
+    }
+  }
+
+  private async postDoc(body: Record<string, unknown>) {
+    const draft = await this.call<{ id: number }>('POST', '/docs', { ...body, locationId: await this.showroom() })
+    return this.call<{ id: number; docNo: string; netAmount: number }>('POST', `/docs/${draft.id}/post`)
+  }
+
+  /** A wholesale invoice on credit, so the customer owes its amount. */
+  creditSale(customerId: number, item: { variantId: number }, qty: number, rate: number) {
+    return this.postDoc(this.doc('SalesInvoice', customerId, [{ variantId: item.variantId, qty, rate }]))
+  }
+
+  /** A paid counter bill at Counter 1, at the item's shelf price (GST included). Needs the counter's shift open. */
+  async counterBill(item: { variantId: number }, qty: number, rate: number) {
+    const terminalId = await this.idOf('/pos/terminals', (t) => t.code === 'C1')
+    const bill = { ...this.doc('SalesInvoice', null, [{ variantId: item.variantId, qty, rate }], { channel: 'Counter', terminalId, priceIncludesTax: true }), locationId: await this.showroom() }
+    const { netAmount } = await this.call<{ netAmount: number }>('POST', '/docs/calculate', bill)
+    return this.call<{ docNo: string; netAmount: number }>('POST', '/pos/checkout', { ...bill, payments: [{ mode: 'Cash', amount: netAmount }] })
+  }
+
+  /** What a customer owes (positive) or is owed (negative). */
+  async balance(partyId: number) {
+    return (await this.call<{ balance: number }>('GET', `/docs/party-standing?partyId=${partyId}`)).balance
+  }
+
+  creditVoucher(code: string) {
+    return this.call<{ code: string; balance: number; status: string }>('GET', `/pos/vouchers/lookup?code=${encodeURIComponent(code)}`)
   }
 
   async customer() {

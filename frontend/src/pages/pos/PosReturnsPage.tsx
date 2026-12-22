@@ -25,6 +25,8 @@ export function PosReturnsPage() {
   const [paying, setPaying] = useState(false)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<TradeDoc>()
+  /** Why the bill found cannot be returned (for example, everything on it already came back). */
+  const [blocked, setBlocked] = useState<string>()
 
   if (pos.terminals.isLoading || pos.shiftLoading) return <Card loading />
   if (!pos.terminal) return <TerminalChooser terminals={pos.terminals.data?.items} onChoose={pos.setTerminalId} />
@@ -41,9 +43,13 @@ export function PosReturnsPage() {
       if (!row) return message.error(`Bill ${no} was not found`)
       if (row.status !== 'Posted') return message.error(`Bill ${row.docNo} is ${row.status.toLowerCase()}`)
       setSource(await api.get<TradeDoc>(`/docs/${row.id}`))
-      const d = await api.get<TradeDoc>(`/docs/${row.id}/convert`, { to: 'SalesReturn' })
-      setDraft(d)
-      setLines(d.lines.map((l) => ({ ...l, key: newKey(), include: false, maxQty: l.qty })))
+      try {
+        const d = await api.get<TradeDoc>(`/docs/${row.id}/convert`, { to: 'SalesReturn' })
+        setDraft(d)
+        setLines(d.lines.map((l) => ({ ...l, key: newKey(), include: false, maxQty: l.qty })))
+      } catch (e) {
+        setBlocked(errorText(e))   // kept on screen with the bill, not a passing message
+      }
     } catch (e) {
       message.error(errorText(e))
     }
@@ -54,6 +60,7 @@ export function PosReturnsPage() {
     setDraft(undefined)
     setLines([])
     setCalc(undefined)
+    setBlocked(undefined)
     if (clearCode) setCode('')
   }
 
@@ -107,7 +114,7 @@ export function PosReturnsPage() {
       )}
       {done && <PrintReceipt doc={done} company={company} terminalName={terminal.name} />}
 
-      {source && draft && (
+      {source && (
         <>
           <Descriptions size="small" column={4} style={{ marginBottom: 12 }}
             items={[
@@ -116,7 +123,11 @@ export function PosReturnsPage() {
               { label: 'Customer', children: [source.partyName, source.partyPhone].filter(Boolean).join(' · ') },
               { label: 'Bill amount', children: `₹${money(source.netAmount)}` },
             ]} />
-          {lines.length === 0 && <Alert type="info" title="Everything on this bill has already been returned." />}
+          {blocked && <Alert type="info" showIcon title={blocked} />}
+        </>
+      )}
+      {source && draft && (
+        <>
           <Table<ReturnLine> size="small" rowKey="key" dataSource={lines} pagination={false}
             columns={[
               { title: 'Return', width: 70, render: (_, l) => <Checkbox checked={l.include} onChange={(e) => setLine(l.key, { include: e.target.checked })} /> },

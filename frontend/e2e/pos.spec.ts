@@ -1,26 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
 import { Api } from './api'
+import { atCounter } from './counter'
 
-/** Gets the counter screen to the point of billing: picks the counter and opens a shift when asked. */
-async function readyToBill(page: Page) {
-  await page.goto('/pos')
-  const chooser = page.getByText('Which counter is this?')
-  const openShift = page.getByRole('button', { name: 'Open shift' })
-  const scan = page.getByPlaceholder('Scan barcode (F2)')
-  await expect(chooser.or(openShift).or(scan)).toBeVisible()
-  if (await chooser.isVisible()) {
-    await page.locator('.ant-select', { hasText: 'Choose counter' }).click()
-    await page.locator('.ant-select-item-option', { hasText: 'Counter 1' }).click()
-    await page.getByRole('button', { name: 'Use this counter' }).click()
-    await expect(openShift.or(scan)).toBeVisible()
-  }
-  if (await openShift.isVisible()) {
-    await page.getByRole('spinbutton').fill('1000')   // opening cash
-    await openShift.click()
-  }
-  await expect(scan).toBeVisible()
-  return scan
-}
+const readyToBill = (page: Page) => atCounter(page, '/pos')
 
 test('a counter bill from barcode scan to change, by keyboard', async ({ page, request }) => {
   const api = await Api.signIn(request)

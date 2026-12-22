@@ -112,7 +112,10 @@ public partial class TradeDocumentService(IAppDbContext db, ICurrentUser user, F
 
         var consumed = await ConsumedAsync(src.Lines.Select(l => l.Id).ToList(), null, ct);
         var lines = src.Lines.Select(l => (l, pending: l.Qty - consumed.GetValueOrDefault(l.Id))).Where(x => x.pending > 0).ToList();
-        if (lines.Count == 0) throw new DomainException($"Everything on {src.DocNo} has already been processed.");
+        if (lines.Count == 0)
+            throw new DomainException(DocTypeInfo.Of(target).IsReturn
+                ? $"Everything on {src.DocNo} has already been returned."
+                : $"Everything on {src.DocNo} has already been processed.");
 
         var srcDto = await ToDtoAsync(src, ct);
         var template = srcDto with

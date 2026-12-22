@@ -345,6 +345,8 @@ Set `E2E_USER` / `E2E_PASSWORD` for other test credentials, or `E2E_BASE_URL=htt
 - **Every screen in the menu** (read from `menu.tsx`, so new screens are covered automatically) opens with no console errors, page errors or failed API calls: 46 screens.
 - **Counter bill by keyboard**: scan the same barcode twice (one line, quantity 2), F8, type the cash, Enter, check the change and the stock. A short payment cannot complete the bill. An unpriced item is flagged at once, F8 will not open payment, and the bill goes through once a price is typed.
 - **Wholesale invoice with a ₹0 line**: flagged with a red rate, refused by the server with the same reason on Post, and posted once priced.
+- **Counter returns**: part of a bill returned as a credit voucher (slip printed, stock back, voucher active), the bill then offering only what is left, and the voucher paying towards a new bill alongside UPI until it is used up. A whole bill refunded in cash cannot be returned again; an unknown bill number is reported.
+- **Vouchers**: a customer receipt (their balance shown before saving, the ledger entries, the balance reduced) and its cancellation restoring the balance; an expense paid in cash; a journal whose debits and credits differ refused until it balances.
 - **Master forms**: a customer with a mistyped GSTIN is refused, saved once corrected with the state taken from the GSTIN, then edited. Categories, brands, units, agents and salesmen are each created from their form and edited.
 
 What the browser tests found (22 Dec 2026), all fixed:
@@ -353,6 +355,7 @@ What the browser tests found (22 Dec 2026), all fixed:
 - **Server validation messages could vanish.** A message whose field name did not match the form (StateCode against stateCode) was swallowed; on screens with no form only "Please correct the highlighted fields." appeared. The real reasons are now shown.
 - **F8 straight after a scan did nothing** until the totals were recalculated (a quarter of a second); it now opens payment as soon as they arrive. If the recalculation failed (for example, not enough stock), F8 kept saying "updating totals" instead of the reason.
 - **Wrong form titles**: "New categorie", "New branche", "New customers & supplier" and the like.
+- **A fully returned bill gave no clear answer at the counter.** Looking it up showed only a three-second message, "Everything on … has already been processed", and the bill itself never appeared. The bill is now shown with "Everything on … has already been returned." kept on screen.
 
 ### 13.4 Performance (developer PC, PostgreSQL 18 on the same machine)
 
@@ -370,6 +373,6 @@ There is plenty of headroom for festival peaks. Run the load test again on the r
 ### 13.5 Still open
 
 - **From Phase 8:** user training, and the load test on the shop's own server.
-- **More browser tests**: wholesale invoice entry, returns at the counter, vouchers and stock journals are tested through the API only. Unit tests for the screens' own logic (Vitest) are not written.
+- **More browser tests**: the full wholesale chain (quotation → order → challan → invoice → return), purchases and stock journals are tested through the API only. Unit tests for the screens' own logic (Vitest) are not written.
 - **Item import** costs about 20 ms per item. That is fine for one-off loads; speed it up if imports become routine.
 - **Phase 9+ backlog** as in §8: job work, e-invoice and e-way bill, loyalty, WhatsApp bills, multi-company, multi-branch UI, offline POS.
