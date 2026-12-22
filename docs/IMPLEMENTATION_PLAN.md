@@ -348,6 +348,7 @@ Set `E2E_USER` / `E2E_PASSWORD` for other test credentials, or `E2E_BASE_URL=htt
 - **Counter returns**: part of a bill returned as a credit voucher (slip printed, stock back, voucher active), the bill then offering only what is left, and the voucher paying towards a new bill alongside UPI until it is used up. A whole bill refunded in cash cannot be returned again; an unknown bill number is reported.
 - **Vouchers**: a customer receipt (their balance shown before saving, the ledger entries, the balance reduced) and its cancellation restoring the balance; an expense paid in cash; a journal whose debits and credits differ refused until it balances.
 - **Wholesale chain**: a quotation entered by hand (the customer's wholesale rate filled in) made into an order, a part delivery on a challan, the invoice for what was delivered and a return. Each step carries its lines over, stock moves once (at the challan, not again at the invoice), the order shows what is still to deliver, and the customer's account follows the invoice and the credit note. A challan for more than the order has pending is refused; cancelling a challan gives the stock back and reopens the order.
+- **Purchase chain**: shirting fabric ordered by the metre (purchase price filled in), received as a roll with a shade (roll number and barcode given, label printed), the order showing what is still to come, the supplier's bill with freight (stock not moved again, the supplier owed the total), part of the roll sent back on a debit note, and the next order starting at the landed cost per metre. An order billed without a goods receipt brings the rolls in at the invoice; a return for more than was bought is refused.
 - **Master forms**: a customer with a mistyped GSTIN is refused, saved once corrected with the state taken from the GSTIN, then edited. Categories, brands, units, agents and salesmen are each created from their form and edited.
 
 What the browser tests found (22 Dec 2026), all fixed:
@@ -357,6 +358,9 @@ What the browser tests found (22 Dec 2026), all fixed:
 - **F8 straight after a scan did nothing** until the totals were recalculated (a quarter of a second); it now opens payment as soon as they arrive. If the recalculation failed (for example, not enough stock), F8 kept saying "updating totals" instead of the reason.
 - **Wrong form titles**: "New categorie", "New branche", "New customers & supplier" and the like.
 - **A fully returned bill gave no clear answer at the counter.** Looking it up showed only a three-second message, "Everything on … has already been processed", and the bill itself never appeared. The bill is now shown with "Everything on … has already been returned." kept on screen.
+- **Balances shown on documents were up to 15 seconds old.** After an invoice was posted, the next document for the same customer or supplier still showed the balance from before it, and with it the wrong outstanding amount and credit-limit warning (the server's own credit check was not affected). The balance is now looked up again after every save, post or cancel, and whenever a document opens.
+- **A correction typed straight after a refused post could be lost.** A new document is saved before it is posted; the editor then moved to the document's own address and loaded it again from the server, and a quantity typed in that moment was put back to the saved one. The editor now stays as it is when a new document is first saved.
+- **"1 roll labels ready"** on the roll label dialogs (purchase documents and stock journals).
 
 ### 13.4 Performance (developer PC, PostgreSQL 18 on the same machine)
 
@@ -374,6 +378,6 @@ There is plenty of headroom for festival peaks. Run the load test again on the r
 ### 13.5 Still open
 
 - **From Phase 8:** user training, and the load test on the shop's own server.
-- **More browser tests**: the purchase chain (order → goods receipt → invoice → return) and stock journals are tested through the API only. Unit tests for the screens' own logic (Vitest) are not written.
+- **More browser tests**: stock journals (transfers and adjustments) and the Excel import are tested through the API only. Unit tests for the screens' own logic (Vitest) are not written.
 - **Item import** costs about 20 ms per item. That is fine for one-off loads; speed it up if imports become routine.
 - **Phase 9+ backlog** as in §8: job work, e-invoice and e-way bill, loyalty, WhatsApp bills, multi-company, multi-branch UI, offline POS.

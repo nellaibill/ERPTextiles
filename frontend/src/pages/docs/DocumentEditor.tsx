@@ -18,7 +18,7 @@ import { date, dateTime, money, qty } from '../../lib/format'
 import { stateName } from '../../lib/states'
 import { useCompany } from '../admin/CompanyPage'
 import { LabelSheet, type LabelRow } from '../inventory/LabelsPage'
-import { docMeta, lineValue, refusesZeroLines, zeroLines, zeroLinesText, type DocType, type TradeDoc, type TradeLine } from './docMeta'
+import { docMeta, editorKey, lineValue, refusesZeroLines, zeroLines, zeroLinesText, type DocType, type TradeDoc, type TradeLine } from './docMeta'
 import { PrintModal } from './DocumentPrint'
 
 const withKeys = (d: TradeDoc): TradeDoc => ({ ...d, lines: d.lines.map((l) => ({ ...l, key: newKey() })) })
@@ -44,11 +44,14 @@ export function DocumentEditor({ type, id, fromId }: { type: DocType; id: number
   const [labelsOpen, setLabelsOpen] = useState(false)
   const [previewError, setPreviewError] = useState<string>()
   const seq = useRef(0)
+  /** The document just saved for the first time: the editor stays, and its new address must not reload it over what is being typed. */
+  const justSaved = useRef<number>(undefined)
 
   const partyId = doc?.partyId
   const { data: standing } = useQuery({
     queryKey: ['party-standing', partyId],
     queryFn: () => api.get<{ balance: number; creditLimit: number; creditDays: number; overdue: number; oldestDue?: string }>('/docs/party-standing', { partyId }),
+    staleTime: 0,   // bills, receipts and returns elsewhere change it: look again each time a document opens
     enabled: !!partyId && doc?.status === 'Draft',
   })
 
@@ -59,6 +62,7 @@ export function DocumentEditor({ type, id, fromId }: { type: DocType; id: number
 
   // Load the document, a conversion template, or a blank draft.
   useEffect(() => {
+    if (id && justSaved.current === id) return
     const load = id
       ? api.get<TradeDoc>(`/docs/${id}`)
       : fromId
@@ -135,6 +139,7 @@ export function DocumentEditor({ type, id, fromId }: { type: DocType; id: number
   const afterChange = (d: TradeDoc) => {
     setDoc(withKeys(d))
     qc.invalidateQueries({ queryKey: ['docs'] })
+    qc.invalidateQueries({ queryKey: ['party-standing'] })   // posting or cancelling changes what the party owes
   }
 
   const save = async (): Promise<TradeDoc | undefined> => {
@@ -142,7 +147,10 @@ export function DocumentEditor({ type, id, fromId }: { type: DocType; id: number
     try {
       const saved = await api.post<TradeDoc>('/docs', doc)
       afterChange(saved)
-      if (!id) nav(`/docs/${type}/${saved.id}`, { replace: true })
+      if (!id) {
+        justSaved.current = saved.id
+        nav(`/docs/${type}/${saved.id}`, { replace: true, state: { editorKey: editorKey(type, 'new', fromId) } })
+      }
       message.success('Saved')
       return saved
     } catch (e) {
@@ -407,7 +415,7 @@ export function DocumentEditor({ type, id, fromId }: { type: DocType; id: number
               ...(doc.lineDiscount ? [{ label: 'Line discounts', children: `− ${money(doc.lineDiscount)}` }] : []),
               {
                 label: 'Bill discount', children: editable
-                  ? <InputNumber size="small" min={0} precision={2} value={doc.billDiscount} onChange={(v) => set({ billDiscount: v ?? 0 })} style={{ width: 120 }} />
+                  ? <InputNumber size="small" min={0} precision={2} value={doc.billDiscount} aria-label="Bill discount" onChange={(v) => set({ billDiscount: v ?? 0 })} style={{ width: 120 }} />
                   : `− ${money(doc.billDiscount)}`,
               },
               { label: 'Taxable value', children: money(doc.taxableAmount) },
@@ -417,7 +425,7 @@ export function DocumentEditor({ type, id, fromId }: { type: DocType; id: number
               {
                 label: <Tooltip title={meta.purchase ? 'Freight and other charges are added to the landed cost of the goods.' : undefined}>Freight / other charges</Tooltip>,
                 children: editable
-                  ? <InputNumber size="small" precision={2} value={doc.otherCharges} onChange={(v) => set({ otherCharges: v ?? 0 })} style={{ width: 120 }} />
+                  ? <InputNumber size="small" precision={2} value={doc.otherCharges} aria-label="Freight / other charges" onChange={(v) => set({ otherCharges: v ?? 0 })} style={{ width: 120 }} />
                   : money(doc.otherCharges),
               },
               ...(doc.roundOff ? [{ label: 'Round off', children: money(doc.roundOff) }] : []),
@@ -430,7 +438,7 @@ export function DocumentEditor({ type, id, fromId }: { type: DocType; id: number
 
       <PrintModal doc={doc} open={printOpen} onClose={() => setPrintOpen(false)} />
       <Modal title="Roll labels" open={labelsOpen} onCancel={() => setLabelsOpen(false)} onOk={() => window.print()} okText="Print" width={600}>
-        <Typography.Paragraph>{rollLabels.length} roll labels ready for the 50 × 25 mm label printer.</Typography.Paragraph>
+        <Typography.Paragraph>{rollLabels.length} roll {rollLabels.length === 1 ? 'label' : 'labels'} ready for the 50 × 25 mm label printer.</Typography.Paragraph>
         {labelsOpen && <LabelSheet labels={rollLabels} layout="roll" shopName={company?.name} />}
       </Modal>
     </Card>

@@ -127,6 +127,9 @@ export const docMeta: Record<DocType, DocMeta> = {
 
 export const isDocType = (t?: string): t is DocType => !!t && t in docMeta
 
+/** Which editor instance shows a document address; a new document keeps its editor when first saved. */
+export const editorKey = (type: string, id: string | number, from?: number) => `${type}/${id}/${from ?? ''}`
+
 export const paymentModes: { value: PaymentMode; label: string }[] = [
   { value: 'Cash', label: 'Cash' },
   { value: 'Upi', label: 'UPI' },

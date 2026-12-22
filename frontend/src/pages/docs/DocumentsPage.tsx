@@ -3,22 +3,26 @@ import { Button, Card, DatePicker, Flex, Input, Select, Table, Typography } from
 import { PlusOutlined } from '@ant-design/icons'
 import { useQuery } from '@tanstack/react-query'
 import type { Dayjs } from 'dayjs'
-import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, type Paged } from '../../api/client'
 import { useCan } from '../../auth/store'
 import { StatusTag, type DocStatus } from '../../components/docs'
 import { date, money } from '../../lib/format'
 import { DocumentEditor } from './DocumentEditor'
-import { docMeta, isDocType, type DocType, type TradeListRow } from './docMeta'
+import { docMeta, editorKey, isDocType, type DocType, type TradeListRow } from './docMeta'
 
 /** /docs/:type (list) and /docs/:type/:id (editor; id "new", optionally ?from=<source id>). */
 export function DocumentsPage() {
   const { type, id } = useParams()
   const [params] = useSearchParams()
+  const { state } = useLocation()
   if (!isDocType(type)) return <Navigate to="/" replace />
   if (id) {
     const from = Number(params.get('from')) || undefined
-    return <DocumentEditor key={`${type}/${id}/${from ?? ''}`} type={type} id={id === 'new' ? 0 : Number(id)} fromId={from} />
+    // A new document that has just been saved moves to its own address but keeps the same editor (see DocumentEditor's save),
+    // so nothing typed while the address changes is lost.
+    const key = (state as { editorKey?: string } | null)?.editorKey ?? editorKey(type, id, from)
+    return <DocumentEditor key={key} type={type} id={id === 'new' ? 0 : Number(id)} fromId={from} />
   }
   return <DocumentList key={type} type={type} />
 }

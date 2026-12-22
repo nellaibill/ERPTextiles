@@ -245,7 +245,7 @@ function JournalEditor({ kind, id }: { kind: Kind; id: number }) {
         </Typography.Paragraph>
       )}
       <Modal title="Roll labels" open={labelsOpen} onCancel={() => setLabelsOpen(false)} onOk={() => window.print()} okText="Print" width={600}>
-        <Typography.Paragraph>{rollLabels.length} roll labels ready. Use a 50 × 25 mm label printer.</Typography.Paragraph>
+        <Typography.Paragraph>{rollLabels.length} roll {rollLabels.length === 1 ? 'label' : 'labels'} ready. Use a 50 × 25 mm label printer.</Typography.Paragraph>
         {labelsOpen && <LabelSheet labels={rollLabels} layout="roll" shopName={company?.name} />}
       </Modal>
     </Card>

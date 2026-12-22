@@ -46,9 +46,7 @@ export class Api {
       kind: 'Piece', trackLots: false, reorderLevel: 0, isActive: true, version: 0,
       variants: [{ id: 0, mrp: salePrice, salePrice, wholesalePrice: salePrice, purchasePrice: Math.round(salePrice * 0.6), isActive: true }],
     })
-    const supplier = await this.call<{ id: number }>('POST', '/masters/parties', {
-      id: 0, name: `E2E supplier ${tag}`, type: 'Supplier', stateCode: '33', creditLimit: 0, creditDays: 0, openingBalance: 0, isActive: true, version: 0,
-    })
+    const supplier = await this.supplier()
     await this.postDoc(this.doc('PurchaseInvoice', supplier.id, [{ variantId: item.variants[0].id, qty, rate: Math.round(salePrice * 0.6) }], { reference: tag }))
     return { sku: item.variants[0].sku, name: item.name, variantId: item.variants[0].id }
   }
@@ -94,6 +92,31 @@ export class Api {
 
   creditVoucher(code: string) {
     return this.call<{ code: string; balance: number; status: string }>('GET', `/pos/vouchers/lookup?code=${encodeURIComponent(code)}`)
+  }
+
+  supplier() {
+    return this.call<{ id: number; name: string }>('POST', '/masters/parties', {
+      id: 0, name: `E2E supplier ${Date.now().toString(36).toUpperCase()}`, type: 'Supplier', stateCode: '33',
+      creditLimit: 0, creditDays: 0, openingBalance: 0, isActive: true, version: 0,
+    })
+  }
+
+  /** A new shirting fabric sold by the metre and kept in rolls, with no stock yet. */
+  async fabric(purchasePrice: number) {
+    const tag = `E2EF${Date.now().toString(36).toUpperCase()}`
+    const item = await this.call<{ variants: { id: number; sku: string }[]; name: string }>('POST', '/masters/items', {
+      id: 0, code: tag, name: `E2E shirting ${tag}`, categoryId: await this.idOf('/masters/categories', (c) => c.name === 'Fabrics - Shirting'),
+      hsnCode: '5208', uomId: await this.idOf('/masters/uoms', (u) => u.code === 'MTR'),
+      taxGroupId: await this.idOf('/masters/tax-groups', (t) => t.name === 'GST 5% (fabrics)'),
+      kind: 'Fabric', trackLots: true, reorderLevel: 0, isActive: true, version: 0,
+      variants: [{ id: 0, mrp: purchasePrice * 2, salePrice: purchasePrice * 2, wholesalePrice: purchasePrice * 1.5, purchasePrice, isActive: true }],
+    })
+    return { sku: item.variants[0].sku, name: item.name, variantId: item.variants[0].id }
+  }
+
+  /** A posted purchase order, ready to be received or billed against. */
+  purchaseOrder(supplierId: number, item: { variantId: number }, qty: number, rate: number) {
+    return this.postDoc(this.doc('PurchaseOrder', supplierId, [{ variantId: item.variantId, qty, rate }]))
   }
 
   async customer() {

@@ -1,36 +1,6 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect } from '@playwright/test'
 import { Api } from './api'
-
-const main = (page: Page) => page.locator('main')
-
-/** Posts the document on screen and returns the number it was given, e.g. SO/26-27/00004. */
-async function post(page: Page, title: string, code: string) {
-  await main(page).getByRole('button', { name: 'Post', exact: true }).click()
-  const confirm = page.getByRole('dialog', { name: `Post this ${title}?` })
-  await confirm.getByRole('button', { name: 'Post' }).click()
-  await expect(confirm).toBeHidden()
-  const posted = page.locator('.ant-message-notice', { hasText: `Posted ${code}/` })
-  await expect(posted).toBeVisible()
-  return (await posted.textContent())!.match(new RegExp(`${code}/[\\d-]+/\\d+`))![0]
-}
-
-/** Opens the "Next step" menu of a posted document and makes the named document from it. */
-async function nextStep(page: Page, make: string) {
-  await main(page).getByRole('button', { name: /Next step/ }).hover()
-  await page.getByRole('menuitem', { name: `Make ${make}` }).click()
-  await expect(page).toHaveURL(/\/new\?from=\d+$/)
-  await expect(page.getByRole('spinbutton', { name: 'Qty' }).first()).toBeVisible()   // a draft, pre-filled
-}
-
-/** The text in one column of the document's only line. */
-async function lineCell(page: Page, column: string) {
-  const row = main(page).locator('tbody tr.ant-table-row').first()
-  await expect(row).toBeVisible()                                          // the page has loaded the document
-  const headers = await main(page).locator('thead th').allTextContents()
-  const i = headers.findIndex((h) => h.trim() === column)
-  expect(i, `no "${column}" column; columns are ${headers.join(' | ')}`).toBeGreaterThanOrEqual(0)
-  return row.locator('td').nth(i)
-}
+import { chooseParty, lineCell, main, nextStep, post, scanItem, tryPost } from './documents'
 
 test('a quotation becomes an order, a part delivery, its invoice and a return, with stock and the customer account following', async ({ page, request }) => {
   const api = await Api.signIn(request)
@@ -39,12 +9,8 @@ test('a quotation becomes an order, a part delivery, its invoice and a return, w
 
   // Quotation, entered by hand: the customer's wholesale rate comes in by itself.
   await page.goto('/docs/Quotation/new')
-  await main(page).getByRole('combobox').first().click()
-  await page.keyboard.type(customer.name)
-  await page.locator('.ant-select-item-option', { hasText: customer.name }).click()
-  const scan = page.getByPlaceholder('Scan barcode and press Enter')
-  await scan.fill(item.sku)
-  await scan.press('Enter')
+  await chooseParty(page, customer.name)
+  await scanItem(page, item.sku)
   await expect(page.getByRole('spinbutton', { name: 'Rate' })).toHaveValue('500.00')
   await page.getByRole('spinbutton', { name: 'Qty' }).fill('6')
   await expect(main(page).getByText('₹ 3,150.00')).toBeVisible()           // 6 × 500 + 5% GST
@@ -101,14 +67,17 @@ test('a challan cannot deliver more than the order has pending, and cancelling i
   await nextStep(page, 'delivery challan')
   await expect(page.getByRole('spinbutton', { name: 'Qty' })).toHaveValue('5.000')
   await page.getByRole('spinbutton', { name: 'Qty' }).fill('6')
-  await main(page).getByRole('button', { name: 'Post', exact: true }).click()
-  await page.getByRole('dialog', { name: 'Post this delivery challan?' }).getByRole('button', { name: 'Post' }).click()
+  const reloads: string[] = []
+  page.on('request', (r) => { if (r.method() === 'GET' && /\/api\/v1\/docs\/\d+$/.test(new URL(r.url()).pathname)) reloads.push(r.url()) })
+  await tryPost(page, 'delivery challan')                                   // saved as a draft first, then refused
   await expect(page.locator('.ant-message-notice', { hasText: 'only 5 is pending' })).toBeVisible()
   expect(await api.stock(item)).toBe(9)
 
   await page.getByRole('spinbutton', { name: 'Qty' }).fill('5')
   const challan = await post(page, 'delivery challan', 'DC')
   expect(await api.stock(item)).toBe(4)
+  // The editor kept what was on screen: it never loaded the draft again from the server, over the correction typed after the refusal.
+  expect(reloads, 'the editor reloaded the draft it had just saved').toEqual([])
 
   await main(page).getByRole('button', { name: 'Cancel', exact: true }).click()
   const confirm = page.getByRole('dialog', { name: `Cancel ${challan}?` })
