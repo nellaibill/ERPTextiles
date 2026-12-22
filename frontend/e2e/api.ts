@@ -69,6 +69,11 @@ export class Api {
     return this.call<{ id: number; docNo: string; netAmount: number }>('POST', `/docs/${draft.id}/post`)
   }
 
+  /** A posted sales order, ready to be delivered against. */
+  salesOrder(customerId: number, item: { variantId: number }, qty: number, rate: number) {
+    return this.postDoc(this.doc('SalesOrder', customerId, [{ variantId: item.variantId, qty, rate }]))
+  }
+
   /** A wholesale invoice on credit, so the customer owes its amount. */
   creditSale(customerId: number, item: { variantId: number }, qty: number, rate: number) {
     return this.postDoc(this.doc('SalesInvoice', customerId, [{ variantId: item.variantId, qty, rate }]))

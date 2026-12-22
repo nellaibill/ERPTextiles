@@ -361,7 +361,7 @@ export function DocumentEditor({ type, id, fromId }: { type: DocType; id: number
           {
             title: 'Qty', width: 130, align: 'right',
             render: (_, r) => editable
-              ? <Space size={4}><InputNumber size="small" value={r.qty} min={0} precision={3} style={{ width: 90 }} onChange={(v) => setLine(r.key, { qty: v ?? 0 })} /><span>{r.uom}</span></Space>
+              ? <Space size={4}><InputNumber size="small" value={r.qty} min={0} precision={3} style={{ width: 90 }} aria-label="Qty" onChange={(v) => setLine(r.key, { qty: v ?? 0 })} /><span>{r.uom}</span></Space>
               : <>{qty(r.qty)} {r.uom}</>,
           },
           ...(pending ? [{
@@ -378,7 +378,7 @@ export function DocumentEditor({ type, id, fromId }: { type: DocType; id: number
           {
             title: 'Disc %', width: 80, align: 'right',
             render: (_, r) => editable
-              ? <InputNumber size="small" value={r.discountPercent} min={0} max={100} precision={2} style={{ width: 64 }} onChange={(v) => setLine(r.key, { discountPercent: v ?? 0, discountAmount: 0 })} />
+              ? <InputNumber size="small" value={r.discountPercent} min={0} max={100} precision={2} style={{ width: 64 }} aria-label="Discount %" onChange={(v) => setLine(r.key, { discountPercent: v ?? 0, discountAmount: 0 })} />
               : r.discountPercent ? `${r.discountPercent}%` : r.discountAmount ? money(r.discountAmount) : '',
           },
           { title: 'Taxable', width: 110, align: 'right', render: (_, r) => money(r.taxableAmount) },

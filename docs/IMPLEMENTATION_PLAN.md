@@ -347,6 +347,7 @@ Set `E2E_USER` / `E2E_PASSWORD` for other test credentials, or `E2E_BASE_URL=htt
 - **Wholesale invoice with a ₹0 line**: flagged with a red rate, refused by the server with the same reason on Post, and posted once priced.
 - **Counter returns**: part of a bill returned as a credit voucher (slip printed, stock back, voucher active), the bill then offering only what is left, and the voucher paying towards a new bill alongside UPI until it is used up. A whole bill refunded in cash cannot be returned again; an unknown bill number is reported.
 - **Vouchers**: a customer receipt (their balance shown before saving, the ledger entries, the balance reduced) and its cancellation restoring the balance; an expense paid in cash; a journal whose debits and credits differ refused until it balances.
+- **Wholesale chain**: a quotation entered by hand (the customer's wholesale rate filled in) made into an order, a part delivery on a challan, the invoice for what was delivered and a return. Each step carries its lines over, stock moves once (at the challan, not again at the invoice), the order shows what is still to deliver, and the customer's account follows the invoice and the credit note. A challan for more than the order has pending is refused; cancelling a challan gives the stock back and reopens the order.
 - **Master forms**: a customer with a mistyped GSTIN is refused, saved once corrected with the state taken from the GSTIN, then edited. Categories, brands, units, agents and salesmen are each created from their form and edited.
 
 What the browser tests found (22 Dec 2026), all fixed:
@@ -373,6 +374,6 @@ There is plenty of headroom for festival peaks. Run the load test again on the r
 ### 13.5 Still open
 
 - **From Phase 8:** user training, and the load test on the shop's own server.
-- **More browser tests**: the full wholesale chain (quotation → order → challan → invoice → return), purchases and stock journals are tested through the API only. Unit tests for the screens' own logic (Vitest) are not written.
+- **More browser tests**: the purchase chain (order → goods receipt → invoice → return) and stock journals are tested through the API only. Unit tests for the screens' own logic (Vitest) are not written.
 - **Item import** costs about 20 ms per item. That is fine for one-off loads; speed it up if imports become routine.
 - **Phase 9+ backlog** as in §8: job work, e-invoice and e-way bill, loyalty, WhatsApp bills, multi-company, multi-branch UI, offline POS.
