@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TextileErp.Api/TextileErp.Api.csproj" />
+    <Project Path="src/TextileErp.Application/TextileErp.Application.csproj" />
+    <Project Path="src/TextileErp.Domain/TextileErp.Domain.csproj" />
+    <Project Path="src/TextileErp.Infrastructure/TextileErp.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TextileErp.Tests/TextileErp.Tests.csproj" />
+  </Folder>
+</Solution>

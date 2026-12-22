@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="TextileErp.Domain" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TextileErp.Application\TextileErp.Application.csproj" />
+    <ProjectReference Include="..\..\src\TextileErp.Infrastructure\TextileErp.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\TextileErp.Api\TextileErp.Api.csproj" />
+  </ItemGroup>
+
+</Project>
