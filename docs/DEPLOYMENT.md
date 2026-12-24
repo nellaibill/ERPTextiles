@@ -3,6 +3,9 @@
 The app runs on one Windows PC or server in the shop (the "server"). Every counter, office PC and phone on the shop
 network opens it in a browser. Nothing goes to the internet.
 
+Setting up a new shop? Work through [FIRST_SHOP_TRIAL.md](FIRST_SHOP_TRIAL.md): the order of the visit, the printer
+trial and the go-live checks. This file has the details it points to.
+
 ```
 Counter PCs / office PCs / phones ──(shop network, http://<server-ip>:5080)──> Server: TextileErp service ──> PostgreSQL
 ```
@@ -162,7 +165,8 @@ To go back, reinstall the previous package and restore its `before-upgrade` back
 | Logs | `C:\TextileErp\logs\erp-<date>.log` (30 days kept); startup failures also go to Windows Event Viewer → Application |
 | Who changed what | **Administration → Audit log** in the app |
 | Version | `C:\TextileErp\version.txt` |
-| API reference | `http://<server-ip>:5080/api/docs` |
+| Month end | After GSTR-1 and GSTR-3B are filed: **Administration → Financial years → Lock up to** the end of that month |
+| API reference | Developer PCs only (`/api/docs` in Development); the shop server doesn't show it |
 | Remove | `.\deploy\uninstall-service.ps1`: removes the service, firewall rule and scheduled backup; keeps data and backups |
 
 ## 8. Security notes
