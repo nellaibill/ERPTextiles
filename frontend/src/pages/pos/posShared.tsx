@@ -4,6 +4,8 @@ import { useQuery } from '@tanstack/react-query'
 import { api, type Paged } from '../../api/client'
 import { Barcode } from '../../components/Barcode'
 import { PrintPortal } from '../../components/PrintPortal'
+import { UpiQr } from '../../components/UpiQr'
+import { amountDue, billOptions, gstSummary, rollPage } from '../../lib/bill'
 import { dateTime, money, qty } from '../../lib/format'
 import type { Company } from '../admin/CompanyPage'
 import { paymentModes, type TradeDoc } from '../docs/docMeta'
@@ -63,56 +65,87 @@ export function TerminalChooser({ terminals, onChoose }: { terminals?: Terminal[
 
 const modeLabel = (m: string) => paymentModes.find((p) => p.value === m)?.label ?? m
 
-/** 80 mm thermal receipt for a counter bill or return. */
+/** Thermal receipt (80 or 58 mm roll) for a counter bill or return, laid out as the shop's bill settings say. */
 export function Receipt({ doc, company, terminalName }: { doc: TradeDoc; company?: Company; terminalName?: string }) {
   const isReturn = doc.type === 'SalesReturn'
-  const rates = new Map<number, { taxable: number; tax: number }>()
-  doc.lines.forEach((l) => {
-    const r = rates.get(l.taxRate) ?? { taxable: 0, tax: 0 }
-    r.taxable += l.taxableAmount
-    r.tax += l.cgst + l.sgst + l.igst
-    rates.set(l.taxRate, r)
-  })
+  const o = billOptions(company)
+  const gst = gstSummary(doc, o.hsnSummary)
   const voucher = isReturn ? doc.payments.find((p) => p.mode === 'CreditVoucher') : undefined
   const itemsQty = doc.lines.reduce((s, l) => s + l.qty, 0)
+  const due = amountDue(doc)
+  const narrow = o.width === 58
+  const customer = doc.partyName && doc.partyName !== 'Cash customer' ? doc.partyName : undefined
   return (
-    <div className="receipt">
+    <div className={`receipt${narrow ? ' w58' : ''}`}>
+      {company?.logoDataUrl && <div className="rc-c"><img className="rc-logo" src={company.logoDataUrl} alt="" /></div>}
       <div className="rc-c rc-b rc-big">{company?.name}</div>
+      {company?.tagline && <div className="rc-c rc-b">{company.tagline}</div>}
       <div className="rc-c">{[company?.address, company?.city].filter(Boolean).join(', ')}</div>
       {company?.phone && <div className="rc-c">Ph: {company.phone}</div>}
       {company?.gstin && <div className="rc-c">GSTIN: {company.gstin}</div>}
       <div className="rc-c rc-b" style={{ marginTop: 4 }}>{isReturn ? 'CREDIT NOTE' : 'TAX INVOICE'}</div>
-      <div className="rc-row"><span>{isReturn ? 'Return' : 'Bill'}: {doc.docNo}</span><span>{dateTime(doc.postedAt ?? doc.date)}</span></div>
-      <div className="rc-row"><span>{terminalName}</span>{doc.partyName && doc.partyName !== 'Cash customer' && <span>{doc.partyName}</span>}</div>
+      {company?.billCopyLabel && <div className="rc-c rc-small">{company.billCopyLabel}</div>}
+      {narrow
+        ? <><div>{isReturn ? 'Return' : 'Bill'}: <b>{doc.docNo}</b></div><div>{dateTime(doc.postedAt ?? doc.date)}</div></>
+        : <div className="rc-row"><span>{isReturn ? 'Return' : 'Bill'}: <b>{doc.docNo}</b></span><span>{dateTime(doc.postedAt ?? doc.date)}</span></div>}
+      <div>{[terminalName, o.biller && doc.billedBy && `Billed by: ${doc.billedBy}`].filter(Boolean).join(' · ')}</div>
+      {o.salesman && doc.salesmanName && <div>Salesman: {doc.salesmanName}</div>}
+      {customer && <div>Customer: {customer}</div>}
       {doc.partyPhone && <div>Ph: {doc.partyPhone}</div>}
+      {doc.partyGstin && <div>GSTIN: {doc.partyGstin}</div>}
       <hr />
       <div className="rc-row rc-b"><span>Item</span><span>Qty × Rate = Amount</span></div>
       <hr />
-      {doc.lines.map((l, i) => (
-        <div key={i} className="rc-line">
-          <div>{l.description}{l.lotNo ? ` (${l.lotNo})` : ''}</div>
-          <div className="rc-row">
-            <span>{l.hsnCode ? `HSN ${l.hsnCode} · ${l.taxRate}%` : ''}</span>
-            <span>{qty(l.qty)} × {money(l.rate)}{l.discountAmount ? ` −${money(l.discountAmount)}` : ''} = {money(l.lineTotal)}</span>
+      {doc.lines.map((l, i) => {
+        const codes = [
+          o.itemCode && l.sku,
+          o.hsn && l.hsnCode && `HSN ${l.hsnCode}`,
+          o.salesman && l.salesmanCode && `EMP ${l.salesmanCode}`,
+        ].filter(Boolean).join(' · ')
+        return (
+          <div key={i} className="rc-line">
+            <div>{l.description}{l.lotNo ? ` (${l.lotNo})` : ''}</div>
+            {codes && <div className="rc-small">{codes}</div>}
+            <div className="rc-row">
+              <span>{l.taxRate ? `GST ${l.taxRate}%` : ''}</span>
+              <span>{qty(l.qty)}{unitOf(l.uom)} × {money(l.rate)}{l.discountAmount ? ` −${money(l.discountAmount)}` : ''} = {money(l.lineTotal)}</span>
+            </div>
+            {o.lineTax && l.taxRate > 0 && (
+              <div className="rc-small">
+                Taxable {money(l.taxableAmount)} · {doc.isInterState ? `IGST ${money(l.igst)}` : `CGST ${money(l.cgst)} · SGST ${money(l.sgst)}`}
+              </div>
+            )}
           </div>
-        </div>
-      ))}
+        )
+      })}
       <hr />
       <div className="rc-row"><span>Items {doc.lines.length} · Qty {qty(itemsQty)}</span><span>{money(doc.grossAmount)}</span></div>
       {doc.lineDiscount + doc.billDiscount > 0 && <div className="rc-row"><span>Discount</span><span>− {money(doc.lineDiscount + doc.billDiscount)}</span></div>}
-      {[...rates.entries()].map(([rate, r]) => (
-        <div key={rate} className="rc-row rc-small">
-          <span>GST {rate}% on {money(r.taxable)}</span>
-          <span>{doc.isInterState ? `IGST ${money(r.tax)}` : `C ${money(r.tax / 2)} + S ${money(r.tax / 2)}`}</span>
-        </div>
-      ))}
       {doc.roundOff !== 0 && <div className="rc-row"><span>Round off</span><span>{money(doc.roundOff)}</span></div>}
       <div className="rc-row rc-b rc-big"><span>{isReturn ? 'REFUND' : 'NET'}</span><span>₹ {money(doc.netAmount)}</span></div>
+      {o.inclusiveNote && doc.priceIncludesTax && <div className="rc-c rc-small">(Prices include GST)</div>}
+      {gst.some((g) => g.rate > 0) && (
+        <>
+          <hr />
+          <div className="rc-row rc-small rc-b"><span>{o.hsnSummary ? 'HSN @ GST' : 'GST rate'}</span><span>Taxable value</span></div>
+          {gst.map((g) => (
+            <div key={g.key} className="rc-small">
+              <div className="rc-row"><span>{g.hsn ? `${g.hsn} @ ` : ''}{g.rate}%</span><span>{money(g.taxable)}</span></div>
+              <div style={{ textAlign: 'right' }}>
+                {doc.isInterState ? `IGST ${money(g.igst)}` : `CGST ${money(g.cgst)} + SGST ${money(g.sgst)}`}
+              </div>
+            </div>
+          ))}
+        </>
+      )}
       <hr />
       {doc.payments.map((p, i) => (
         <div key={i} className="rc-row"><span>{modeLabel(p.mode)}{p.reference ? ` ${p.reference}` : ''}</span><span>{money(p.amount)}</span></div>
       ))}
-      {doc.changeGiven > 0 && <div className="rc-row"><span>Cash tendered {money(doc.tendered)}</span><span>Change {money(doc.changeGiven)}</span></div>}
+      {doc.changeGiven > 0 && <>
+        <div className="rc-row"><span>Received</span><span>{money(doc.tendered)}</span></div>
+        <div className="rc-row rc-b"><span>Balance returned</span><span>{money(doc.changeGiven)}</span></div>
+      </>}
       {voucher?.reference && (
         <div className="rc-c" style={{ marginTop: 6 }}>
           <div className="rc-b">Credit voucher ₹ {money(voucher.amount)}</div>
@@ -120,15 +153,25 @@ export function Receipt({ doc, company, terminalName }: { doc: TradeDoc; company
           <div className="rc-small">Show this slip on your next purchase.</div>
         </div>
       )}
+      {company?.upiId && due > 0 && (
+        <div className="rc-c" style={{ marginTop: 6 }}>
+          <div className="rc-b">Scan to pay ₹ {money(due)}</div>
+          <UpiQr upiId={company.upiId} payee={company.name} amount={due} note={doc.docNo} size={narrow ? 110 : 130} />
+          <div className="rc-small">{company.upiId}</div>
+        </div>
+      )}
       <hr />
       <div className="rc-c rc-small" style={{ whiteSpace: 'pre-line' }}>{company?.invoiceFooter || 'Thank you! Please visit again.'}</div>
-      {!isReturn && doc.docNo && <div className="rc-c" style={{ marginTop: 4 }}><Barcode value={doc.docNo} height={30} width={1.1} fontSize={9} /></div>}
+      {!isReturn && doc.docNo && <div className="rc-c" style={{ marginTop: 4 }}><Barcode value={doc.docNo} height={30} width={narrow ? 0.9 : 1.1} fontSize={9} /></div>}
     </div>
   )
 }
 
+/** " MTR" after a quantity in metres (or any unit other than pieces). */
+const unitOf = (uom?: string) => (uom && uom !== 'PCS' && uom !== 'NOS' ? ` ${uom}` : '')
+
 export function PrintReceipt(props: { doc: TradeDoc; company?: Company; terminalName?: string }) {
-  return <PrintPortal page="80mm auto"><Receipt {...props} /></PrintPortal>
+  return <PrintPortal page={rollPage(billOptions(props.company).width)}><Receipt {...props} /></PrintPortal>
 }
 
 /** Shift summary (X while open, Z once closed), screen and 80 mm print. */

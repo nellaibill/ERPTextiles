@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Modal, Radio, Space } from 'antd'
 import { PrintPortal } from '../../components/PrintPortal'
+import { UpiQr } from '../../components/UpiQr'
+import { amountDue, billOptions } from '../../lib/bill'
 import { stateName } from '../../lib/states'
 import { amountInWords, date, money, qty } from '../../lib/format'
 import { useCompany, type Company } from '../admin/CompanyPage'
@@ -14,6 +16,13 @@ export function DocumentPrint({ doc, company, size }: { doc: TradeDoc; company?:
   const isInvoice = doc.type === 'SalesInvoice' || doc.type === 'SalesReturn' || doc.type === 'PurchaseReturn'
   const showDiscount = doc.lines.some((l) => l.discountAmount > 0 || l.discountPercent > 0)
   const igst = doc.isInterState
+  const o = billOptions(company)
+  const showCode = o.itemCode && doc.lines.some((l) => l.sku)
+  const showEmp = o.salesman && !meta.purchase && doc.lines.some((l) => l.salesmanCode)
+  // HSN stays on tax invoices whatever the switch says: GST rules ask for it there.
+  const showHsn = o.hsn || isInvoice
+  const due = meta.purchase ? 0 : amountDue(doc)
+  const labelCols = 1 + (showCode ? 1 : 0) + (showHsn ? 1 : 0) + (showEmp ? 1 : 0)
 
   // HSN-wise tax summary, as GST rules expect on a tax invoice.
   const hsn = new Map<string, { hsn: string; rate: number; taxable: number; cgst: number; sgst: number; igst: number }>()
@@ -32,18 +41,22 @@ export function DocumentPrint({ doc, company, size }: { doc: TradeDoc; company?:
   return (
     <div className={`inv ${size.toLowerCase()}`}>
       <div className="head">
-        <div>
+        <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+          {company?.logoDataUrl && <img src={company.logoDataUrl} alt="" style={{ maxHeight: size === 'A4' ? 70 : 52, maxWidth: 140, objectFit: 'contain' }} />}
+          <div>
           <h1>{company?.name}</h1>
+          {company?.tagline && <div style={{ fontWeight: 600 }}>{company.tagline}</div>}
           {company?.legalName && company.legalName !== company.name && <div>{company.legalName}</div>}
           <div className="muted">{[company?.address, company?.city, company?.pincode].filter(Boolean).join(', ')}</div>
           <div className="muted">{[company?.phone && `Ph: ${company.phone}`, company?.email].filter(Boolean).join(' · ')}</div>
           {company?.gstin && <div><b>GSTIN: {company.gstin}</b> · State: {company.stateName || stateName(company.stateCode)} ({company.stateCode})</div>}
+          </div>
         </div>
         <div>
           <div className="title">{meta.printTitle}</div>
           {doc.status === 'Cancelled' && <div className="title" style={{ color: '#c00' }}>CANCELLED</div>}
           {doc.status === 'Draft' && <div className="title" style={{ color: '#999' }}>DRAFT</div>}
-          {isInvoice && <div style={{ textAlign: 'right' }} className="muted">Original for recipient</div>}
+          {isInvoice && <div style={{ textAlign: 'right' }} className="muted">{company?.billCopyLabel || 'Original for recipient'}</div>}
         </div>
       </div>
 
@@ -67,6 +80,8 @@ export function DocumentPrint({ doc, company, size }: { doc: TradeDoc; company?:
               {doc.vehicleNo && <tr><td>Vehicle no.</td><td className="r">{doc.vehicleNo}</td></tr>}
               {doc.lrNo && <tr><td>LR no.</td><td className="r">{doc.lrNo}</td></tr>}
               {doc.ewayBillNo && <tr><td>E-way bill no.</td><td className="r"><b>{doc.ewayBillNo}</b>{doc.ewayBillDate ? ` dt. ${date(doc.ewayBillDate)}` : ''}</td></tr>}
+              {o.salesman && !meta.purchase && doc.salesmanName && <tr><td>Salesman</td><td className="r">{doc.salesmanName}</td></tr>}
+              {o.biller && doc.billedBy && <tr><td>Billed by</td><td className="r">{doc.billedBy}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -77,7 +92,9 @@ export function DocumentPrint({ doc, company, size }: { doc: TradeDoc; company?:
           <tr>
             <th className="c" style={{ width: 24 }}>#</th>
             <th>Description</th>
-            <th className="c">HSN</th>
+            {showCode && <th>Code</th>}
+            {showHsn && <th className="c">HSN</th>}
+            {showEmp && <th className="c">EMP</th>}
             <th className="r">Qty</th>
             <th className="r">Rate</th>
             {showDiscount && <th className="r">Disc.</th>}
@@ -93,8 +110,15 @@ export function DocumentPrint({ doc, company, size }: { doc: TradeDoc; company?:
               <td>
                 {l.description}
                 {(l.lotNo || l.newLotNo) && <span className="muted"> · Lot {l.lotNo ?? l.newLotNo}{l.shade ? ` / ${l.shade}` : ''}</span>}
+                {o.lineTax && l.taxRate > 0 && (
+                  <div className="muted" style={{ fontSize: '0.85em' }}>
+                    {igst ? `IGST ${money(l.igst)}` : `CGST ${money(l.cgst)} · SGST ${money(l.sgst)}`}
+                  </div>
+                )}
               </td>
-              <td className="c">{l.hsnCode}</td>
+              {showCode && <td>{l.sku}</td>}
+              {showHsn && <td className="c">{l.hsnCode}</td>}
+              {showEmp && <td className="c">{l.salesmanCode}</td>}
               <td className="r">{qty(l.qty)} {l.uom}</td>
               <td className="r">{money(l.rate)}</td>
               {showDiscount && <td className="r">{l.discountAmount ? money(l.discountAmount) : ''}</td>}
@@ -106,7 +130,7 @@ export function DocumentPrint({ doc, company, size }: { doc: TradeDoc; company?:
         </tbody>
         <tfoot>
           <tr>
-            <td colSpan={3} className="r">Total</td>
+            <td colSpan={labelCols + 1} className="r">Total</td>
             <td className="r">{qty(totalQty)}</td>
             <td />
             {showDiscount && <td className="r">{money(doc.lineDiscount)}</td>}
@@ -142,9 +166,16 @@ export function DocumentPrint({ doc, company, size }: { doc: TradeDoc; company?:
         <div>
           <div className="muted">Amount in words</div>
           <div style={{ fontWeight: 600 }}>{amountInWords(doc.netAmount)}</div>
+          {o.inclusiveNote && doc.priceIncludesTax && <div className="muted">Prices include GST.</div>}
           {doc.remarks && <div style={{ marginTop: 4 }}>Remarks: {doc.remarks}</div>}
           {!meta.purchase && company?.bankDetails && (
             <div style={{ marginTop: 6, whiteSpace: 'pre-line' }}><span className="muted">Bank details</span><br />{company.bankDetails}</div>
+          )}
+          {company?.upiId && due > 0 && (
+            <div style={{ marginTop: 6, display: 'flex', gap: 8, alignItems: 'center' }}>
+              <UpiQr upiId={company.upiId} payee={company.name} amount={due} note={doc.docNo} size={size === 'A4' ? 96 : 80} />
+              <div><b>Scan to pay ₹ {money(due)}</b><div className="muted">UPI: {company.upiId}</div></div>
+            </div>
           )}
         </div>
         <div>

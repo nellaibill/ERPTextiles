@@ -493,6 +493,15 @@ public partial class TradeDocumentService(IAppDbContext db, ICurrentUser user, F
             : string.Join(", ", new[] { party.Address, party.City, party.Pincode }.Where(s => !string.IsNullOrWhiteSpace(s)));
         var location = d.Location?.Name ?? await db.Set<Location>().Where(l => l.Id == d.LocationId).Select(l => l.Name).FirstOrDefaultAsync(ct);
 
+        var salesmanIds = d.Lines.Where(l => l.SalesmanId is not null).Select(l => l.SalesmanId!.Value)
+            .Append(d.SalesmanId ?? 0).Where(x => x > 0).Distinct().ToList();
+        var salesmen = salesmanIds.Count == 0 ? []
+            : await db.Set<Salesman>().AsNoTracking().Where(s => salesmanIds.Contains(s.Id))
+                .ToDictionaryAsync(s => s.Id, s => new { s.Code, s.Name }, ct);
+        var billedBy = d.CreatedBy is { } uid
+            ? await db.Set<User>().AsNoTracking().Where(u => u.Id == uid).Select(u => u.FullName).FirstOrDefaultAsync(ct)
+            : null;
+
         return new TradeDocumentDto(d.Id, d.Type, d.Channel, d.DocNo, d.Date, d.LocationId, location, d.PartyId, d.PartyName, d.PartyPhone,
             d.PartyGstin, address, d.PlaceOfSupply, d.IsInterState, d.Status, d.Reference, d.ReferenceDate, d.DueDate, d.PriceIncludesTax,
             d.AgentId, d.AgentCommissionPercent, d.SalesmanId, d.Transport, d.VehicleNo, d.LrNo, d.Remarks,
@@ -505,8 +514,11 @@ public partial class TradeDocumentService(IAppDbContext db, ICurrentUser user, F
                     l.LotId, lot?.LotNo, lot?.Barcode, l.NewLotNo, l.Shade ?? lot?.Shade, l.Qty, l.Rate, l.DiscountPercent, l.DiscountAmount,
                     l.TaxableAmount, l.TaxRate, l.Cgst, l.Sgst, l.Igst, l.LineTotal, l.SalesmanId, l.SourceLineId,
                     d.Status == DocStatus.Posted ? l.Qty - consumed.GetValueOrDefault(l.Id) : null,
-                    l.SourceLineId is { } s ? srcNos.GetValueOrDefault(s) : null);
+                    l.SourceLineId is { } s ? srcNos.GetValueOrDefault(s) : null,
+                    l.SalesmanId is { } sm ? salesmen.GetValueOrDefault(sm)?.Code : null);
             }).ToList(),
-            d.Payments.Select(p => new PaymentDto(p.Mode, p.Amount, p.Reference)).ToList(), d.Version, d.EwayBillNo, d.EwayBillDate);
+            d.Payments.Select(p => new PaymentDto(p.Mode, p.Amount, p.Reference)).ToList(), d.Version, d.EwayBillNo, d.EwayBillDate,
+            string.IsNullOrWhiteSpace(billedBy) ? null : billedBy,
+            d.SalesmanId is { } bsm ? salesmen.GetValueOrDefault(bsm)?.Name : null);
     }
 }

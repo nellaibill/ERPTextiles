@@ -32,6 +32,8 @@ export type TradeLine = {
   igst: number
   lineTotal: number
   salesmanId?: number | null
+  /** The line's salesman code, printed as EMP on the bill. */
+  salesmanCode?: string | null
   sourceLineId?: number | null
   pendingQty?: number | null
   sourceDocNo?: string
@@ -87,6 +89,9 @@ export type TradeDoc = {
   postedAt?: string
   ewayBillNo?: string | null
   ewayBillDate?: string | null
+  /** Who made the bill, and the bill's salesman (for printing). */
+  billedBy?: string | null
+  salesmanName?: string | null
   lines: TradeLine[]
   payments: Payment[]
   version: number

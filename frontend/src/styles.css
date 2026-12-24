@@ -277,6 +277,20 @@ body {
 .receipt svg {
   max-width: 100%;
 }
+/* 58 mm roll: about 48 mm of print width */
+.receipt.w58 {
+  width: 48mm;
+  font-size: 10px;
+}
+.receipt.w58 .rc-big {
+  font-size: 12.5px;
+}
+.receipt .rc-logo {
+  max-width: 60%;
+  max-height: 22mm;
+  object-fit: contain;
+  margin-bottom: 2px;
+}
 .receipt-preview {
   background: #e5e5e5;
   padding: 12px;

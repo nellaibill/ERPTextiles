@@ -340,6 +340,39 @@ namespace TextileErp.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("bank_details");
 
+                    b.Property<string>("BillCopyLabel")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("bill_copy_label");
+
+                    b.Property<bool>("BillHsnSummary")
+                        .HasColumnType("boolean")
+                        .HasColumnName("bill_hsn_summary");
+
+                    b.Property<bool>("BillShowBiller")
+                        .HasColumnType("boolean")
+                        .HasColumnName("bill_show_biller");
+
+                    b.Property<bool>("BillShowHsn")
+                        .HasColumnType("boolean")
+                        .HasColumnName("bill_show_hsn");
+
+                    b.Property<bool>("BillShowInclusiveNote")
+                        .HasColumnType("boolean")
+                        .HasColumnName("bill_show_inclusive_note");
+
+                    b.Property<bool>("BillShowItemCode")
+                        .HasColumnType("boolean")
+                        .HasColumnName("bill_show_item_code");
+
+                    b.Property<bool>("BillShowLineTax")
+                        .HasColumnType("boolean")
+                        .HasColumnName("bill_show_line_tax");
+
+                    b.Property<bool>("BillShowSalesman")
+                        .HasColumnType("boolean")
+                        .HasColumnName("bill_show_salesman");
+
                     b.Property<string>("City")
                         .HasColumnType("text")
                         .HasColumnName("city");
@@ -383,6 +416,10 @@ namespace TextileErp.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("legal_name");
 
+                    b.Property<string>("LogoDataUrl")
+                        .HasColumnType("text")
+                        .HasColumnName("logo_data_url");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text")
@@ -399,6 +436,10 @@ namespace TextileErp.Infrastructure.Persistence.Migrations
                     b.Property<bool>("PosPriceIncludesTax")
                         .HasColumnType("boolean")
                         .HasColumnName("pos_price_includes_tax");
+
+                    b.Property<int>("ReceiptWidthMm")
+                        .HasColumnType("integer")
+                        .HasColumnName("receipt_width_mm");
 
                     b.Property<bool>("RoundOffTotals")
                         .HasColumnType("boolean")
@@ -418,6 +459,11 @@ namespace TextileErp.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("state_name");
 
+                    b.Property<string>("Tagline")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("tagline");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -425,6 +471,11 @@ namespace TextileErp.Infrastructure.Persistence.Migrations
                     b.Property<long?>("UpdatedBy")
                         .HasColumnType("bigint")
                         .HasColumnName("updated_by");
+
+                    b.Property<string>("UpiId")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("upi_id");
 
                     b.Property<uint>("Version")
                         .IsConcurrencyToken()

@@ -52,6 +52,9 @@ public partial class AppDbContext(DbContextOptions<AppDbContext> options, ICurre
             e.Property(x => x.ItemField1).HasMaxLength(30);
             e.Property(x => x.ItemField2).HasMaxLength(30);
             e.Property(x => x.ItemField3).HasMaxLength(30);
+            e.Property(x => x.Tagline).HasMaxLength(120);
+            e.Property(x => x.UpiId).HasMaxLength(60);
+            e.Property(x => x.BillCopyLabel).HasMaxLength(40);
         });
         b.Entity<Branch>(e => e.HasIndex(x => x.Code).IsUnique());
         b.Entity<Location>(e =>

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Alert, App, Button, Card, Col, Form, Input, Row, Select, Switch } from 'antd'
+import { Alert, App, Button, Card, Col, Divider, Form, Input, Radio, Row, Select, Switch } from 'antd'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../api/client'
 import { P, useCan } from '../../auth/store'
 import { errorText, showFieldErrors } from '../../components/forms'
+import { LogoInput } from '../../components/LogoInput'
 import { stateName, stateOptions } from '../../lib/states'
 
 export type Company = {
@@ -11,7 +12,21 @@ export type Company = {
   pincode?: string; phone?: string; email?: string; allowNegativeStock: boolean; roundOffTotals: boolean
   posPriceIncludesTax: boolean; invoiceFooter?: string; bankDetails?: string
   itemField1?: string | null; itemField2?: string | null; itemField3?: string | null; showItemFieldsOnBill?: boolean
+  // How bills print
+  tagline?: string | null; logoDataUrl?: string | null; upiId?: string | null; receiptWidthMm?: number
+  billShowBiller?: boolean; billShowSalesman?: boolean; billShowItemCode?: boolean; billShowHsn?: boolean
+  billShowLineTax?: boolean; billHsnSummary?: boolean; billShowInclusiveNote?: boolean; billCopyLabel?: string | null
 }
+
+const billSwitches: { name: keyof Company; label: string; extra?: string }[] = [
+  { name: 'billShowBiller', label: 'Who made the bill', extra: 'The user who billed it, as "Billed by".' },
+  { name: 'billShowSalesman', label: 'Salesman', extra: "Each item's salesman code (EMP) and the bill's salesman." },
+  { name: 'billShowItemCode', label: 'Item code', extra: 'The barcode / SKU under each item.' },
+  { name: 'billShowHsn', label: 'HSN code', extra: 'Next to each item.' },
+  { name: 'billShowLineTax', label: 'GST under each item', extra: 'Taxable value, CGST and SGST for each line.' },
+  { name: 'billHsnSummary', label: 'GST summary by HSN', extra: 'Off: one row per GST rate.' },
+  { name: 'billShowInclusiveNote', label: '"Prices include GST" line', extra: 'When counter prices include GST.' },
+]
 
 export const useCompany = () => useQuery({ queryKey: ['company'], queryFn: () => api.get<Company>('/admin/company'), staleTime: 300_000 })
 
@@ -72,6 +87,28 @@ export function CompanyPage() {
               </Row>
             </Form.Item>
           </Col>
+        </Row>
+
+        <Divider titlePlacement="start">Bills and printing</Divider>
+        <Row gutter={16}>
+          <Col span={12}><Form.Item name="logoDataUrl" label="Logo" extra="Printed at the top of every bill. PNG, JPEG or WebP, under 280 KB."><LogoInput /></Form.Item></Col>
+          <Col span={12}><Form.Item name="tagline" label="Second line under the name" extra="For example the shop name or a slogan in Tamil."><Input maxLength={120} placeholder="e.g. தரத்தின் தாயகம்" /></Form.Item></Col>
+          <Col span={8}>
+            <Form.Item name="receiptWidthMm" label="Counter receipt paper">
+              <Radio.Group optionType="button" options={[{ value: 80, label: '80 mm roll' }, { value: 58, label: '58 mm roll' }]} />
+            </Form.Item>
+          </Col>
+          <Col span={8}><Form.Item name="billCopyLabel" label="Copy label" extra='Printed under the title, e.g. "Customer Copy".'><Input maxLength={40} /></Form.Item></Col>
+          <Col span={8}>
+            <Form.Item name="upiId" label="Shop UPI ID" extra="Bills with money still to pay print a UPI QR for that amount.">
+              <Input maxLength={60} placeholder="e.g. myshop@okaxis" />
+            </Form.Item>
+          </Col>
+          {billSwitches.map((s) => (
+            <Col key={s.name} xs={12} md={6}>
+              <Form.Item name={s.name} label={s.label} valuePropName="checked" extra={s.extra}><Switch /></Form.Item>
+            </Col>
+          ))}
         </Row>
         <Button type="primary" htmlType="submit" loading={saving}>Save settings</Button>
       </Form>

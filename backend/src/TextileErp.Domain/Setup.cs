@@ -28,6 +28,27 @@ public class Company : AuditableEntity
     /// <summary>Add the extra item details to each bill line's description.</summary>
     public bool ShowItemFieldsOnBill { get; set; }
 
+    // How bills print (counter receipt and A4/A5). See CompanyService for the limits.
+    /// <summary>A second line under the shop name, e.g. the name or a slogan in Tamil.</summary>
+    public string? Tagline { get; set; }
+    /// <summary>The logo as a data: URL (PNG, JPEG or WebP), so it prints without the internet.</summary>
+    public string? LogoDataUrl { get; set; }
+    /// <summary>The shop's UPI ID (e.g. shop@okaxis): bills with money still due print a UPI QR for that amount.</summary>
+    public string? UpiId { get; set; }
+    /// <summary>Counter receipt roll width in mm: 80 or 58.</summary>
+    public int ReceiptWidthMm { get; set; } = 80;
+    public bool BillShowBiller { get; set; } = true;
+    public bool BillShowSalesman { get; set; } = true;
+    public bool BillShowItemCode { get; set; }
+    public bool BillShowHsn { get; set; } = true;
+    /// <summary>Taxable value, CGST and SGST under each item, as large showrooms print.</summary>
+    public bool BillShowLineTax { get; set; }
+    /// <summary>GST summary by HSN code and rate on the receipt (otherwise by rate only).</summary>
+    public bool BillHsnSummary { get; set; } = true;
+    public bool BillShowInclusiveNote { get; set; } = true;
+    /// <summary>Printed under the title, e.g. "Customer Copy".</summary>
+    public string? BillCopyLabel { get; set; }
+
     public IEnumerable<(string Label, string Value)> ItemDetails(Item i) =>
         new[] { (ItemField1, i.Field1), (ItemField2, i.Field2), (ItemField3, i.Field3) }
             .Where(x => !string.IsNullOrWhiteSpace(x.Item1) && !string.IsNullOrWhiteSpace(x.Item2)).Select(x => (x.Item1!, x.Item2!));

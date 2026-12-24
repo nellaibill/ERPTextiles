@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  Alert, App, Badge, Button, Card, Checkbox, Col, Descriptions, Drawer, Empty, Flex, Input, InputNumber, List, Modal, Row, Space, Table, Tag, Typography,
+  Alert, App, Badge, Button, Card, Checkbox, Col, Descriptions, Drawer, Empty, Flex, Input, InputNumber, List, Modal, Row, Select, Space, Table, Tag, Typography,
 } from 'antd'
 import { DeleteOutlined, MinusOutlined, PauseCircleOutlined, PlusOutlined, PrinterOutlined, UnorderedListOutlined } from '@ant-design/icons'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { Link } from 'react-router'
-import { api } from '../../api/client'
+import { api, type Paged } from '../../api/client'
 import { P, useCan } from '../../auth/store'
 import { newKey, ScanBox } from '../../components/docs'
 import { EntitySelect } from '../../components/EntitySelect'
@@ -61,6 +61,13 @@ function Billing({ terminal }: { terminal: Terminal }) {
   const canDiscount = can(P.PosDiscount)
 
   const held = useQuery({ queryKey: ['pos-held', terminal.id], queryFn: () => api.get<TradeListRow[]>('/pos/held', { terminalId: terminal.id }) })
+  // Salesmen for the EMP column: each item can carry the salesman who sold it.
+  const salesmen = useQuery({
+    queryKey: ['pos-salesmen'], staleTime: 300_000,
+    queryFn: () => api.get<Paged<{ id: number; code: string; name: string }>>('/masters/salesmen', { pageSize: 200, active: true }),
+  })
+  const empOptions = (salesmen.data?.items ?? []).map((s) => ({ value: s.id, label: s.code, title: s.name, search: `${s.code} ${s.name}`.toLowerCase() }))
+  const billEmp = empOptions.find((o) => o.value === bill.salesmanId)?.label
 
   // Server recalculation (tax, round off). The screen shows an estimate until it answers.
   const inputs = JSON.stringify([bill.partyId, bill.billDiscount, bill.lines.map((l) => [l.variantId, l.lotId, l.qty, l.rate, l.discountPercent])])
@@ -89,7 +96,7 @@ function Billing({ terminal }: { terminal: Terminal }) {
 
   const addLine = (v: VariantInfo, quantity: number, lot?: { lotId: number; lotNo: string; stock?: number }) => {
     setBill((cur) => {
-      const same = !v.trackLots && cur.lines.find((l) => l.variantId === v.variantId && !l.sourceLineId)
+      const same = !v.trackLots && cur.lines.find((l) => l.variantId === v.variantId && !l.sourceLineId && !l.salesmanId)
       if (same) return { ...cur, lines: cur.lines.map((l) => (l === same ? { ...l, qty: l.qty + quantity } : l)) }
       const line: TradeLine = {
         key: newKey(), id: 0, variantId: v.variantId, description: v.name, sku: v.sku, hsnCode: v.hsnCode, uom: v.uom, trackLots: v.trackLots,
@@ -218,7 +225,7 @@ function Billing({ terminal }: { terminal: Terminal }) {
             <VariantPicker locationId={terminal.locationId} onSelect={onScan} style={{ flex: 1, height: 40 }} placeholder="Or search item by name / code" />
           </Flex>
           <Table<TradeLine>
-            className="pos-lines" size="small" rowKey="key" dataSource={bill.lines} pagination={false} scroll={{ y: 'calc(100vh - 330px)' }}
+            className="pos-lines" size="small" rowKey="key" dataSource={bill.lines} pagination={false} scroll={{ x: 760, y: 'calc(100vh - 330px)' }}
             locale={{ emptyText: <Empty description="Scan an item to start the bill" image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
             columns={[
               { title: '#', width: 36, render: (_, __, i) => bill.lines.length - i },
@@ -239,9 +246,19 @@ function Billing({ terminal }: { terminal: Terminal }) {
                     {!l.trackLots && <Button icon={<MinusOutlined />} aria-label="Less" onClick={() => l.qty > 1 ? setLine(l.key, { qty: l.qty - 1 }) : removeLine(l.key)} />}
                     <InputNumber value={l.qty} min={0} precision={l.trackLots ? 2 : 0} style={{ width: 70 }} onChange={(v) => setLine(l.key, { qty: v ?? 0 })} />
                     {!l.trackLots && <Button icon={<PlusOutlined />} aria-label="More" onClick={() => setLine(l.key, { qty: l.qty + 1 })} />}
+                    {l.uom && l.uom !== 'PCS' && <Button disabled tabIndex={-1}>{l.uom}</Button>}
                   </Space.Compact>
                 ),
               },
+              ...(empOptions.length > 0 ? [{
+                title: 'EMP', width: 84, render: (_: unknown, l: TradeLine) => (
+                  <Select size="small" style={{ width: 72 }} allowClear value={l.salesmanId ?? undefined} placeholder={billEmp ?? 'EMP'}
+                    aria-label="Salesman for this item" options={empOptions} popupMatchSelectWidth={180}
+                    optionRender={(o) => `${o.label} · ${o.data.title}`}
+                    showSearch={{ filterOption: (input, o) => !!o?.search.includes(input.toLowerCase()) }}
+                    onChange={(v) => setLine(l.key, { salesmanId: v ?? null })} />
+                ),
+              }] : []),
               {
                 title: 'Rate', width: 105, align: 'right', render: (_, l) => canDiscount
                   ? <InputNumber size="small" value={l.rate} min={0} precision={2} style={{ width: 92 }} status={lineValue(l) <= 0 ? 'error' : undefined} aria-label="Rate" onChange={(v) => setLine(l.key, { rate: v ?? 0 })} />
