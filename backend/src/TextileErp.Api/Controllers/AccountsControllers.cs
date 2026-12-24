@@ -67,7 +67,7 @@ public class BooksController(BankReconciliationService bank, FixedAssetService a
     public Task<BankReco> BankReco([FromQuery] long accountId, [FromQuery] DateOnly? asOf, CancellationToken ct)
     {
         user.Require(Permissions.AccountsView);
-        return bank.GetAsync(accountId, asOf ?? DateOnly.FromDateTime(DateTime.Today), ct);
+        return bank.GetAsync(accountId, asOf ?? IndiaTime.Today, ct);
     }
 
     /// <summary>Marks entries as seen in the bank statement on a date (no date = not yet in the bank).</summary>
@@ -82,7 +82,7 @@ public class BooksController(BankReconciliationService bank, FixedAssetService a
     public Task<AssetRegister> Register([FromQuery] DateOnly? inYear, CancellationToken ct)
     {
         user.Require(Permissions.AccountsView);
-        return assets.RegisterAsync(inYear ?? DateOnly.FromDateTime(DateTime.Today), ct);
+        return assets.RegisterAsync(inYear ?? IndiaTime.Today, ct);
     }
 
     [HttpPost("fixed-assets/depreciation")]

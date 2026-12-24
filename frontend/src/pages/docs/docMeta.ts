@@ -96,6 +96,8 @@ export type TradeDoc = {
   loyaltyEarned?: number | null
   loyaltyRedeemed?: number | null
   loyaltyBalance?: number | null
+  /** Posted sales invoice to a customer: what is still owed on it today. */
+  balanceDue?: number | null
   lines: TradeLine[]
   payments: Payment[]
   version: number

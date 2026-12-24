@@ -158,7 +158,7 @@ public class StockAgingReport(IAppDbContext db) : IReport
             ORDER BY m.date DESC, m.id DESC
             """, ct)).GroupBy(r => (long)r["vid"]!).ToDictionary(g => g.Key, g => g.ToList());
 
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = IndiaTime.Today;
         var rows = new List<Dictionary<string, object?>>();
         foreach (var s in stock)
         {
@@ -197,7 +197,7 @@ public class ReorderReport(IAppDbContext db) : IReport
     public async Task<ReportResult> RunAsync(ReportArgs a, CancellationToken ct)
     {
         var rows = await LowStockAsync(db, a.Id("categoryId"), 1000, ct);
-        return new ReportResult(Title, $"As on {DateTime.Today:dd-MM-yyyy}",
+        return new ReportResult(Title, $"As on {IndiaTime.Now:dd-MM-yyyy}",
             [new("code", "Code"), new("item", "Item"), new("category", "Category"), new("uom", "Unit"), new("stock", "Stock", ColType.Qty),
              new("reorder", "Reorder level", ColType.Qty), new("shortfall", "Shortfall", ColType.Qty), new("sold30", "Sold in 30 days", ColType.Qty),
              new("lastCost", "Last cost", ColType.Money)], rows);

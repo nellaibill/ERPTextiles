@@ -115,7 +115,7 @@ public class PosService(IAppDbContext db, ICurrentUser user, TradeDocumentServic
             var j = await ledger.BuilderAsync(ct);
             if (m.Amount > 0) j.Dr(SystemAccounts.Cash, m.Amount).CrId(account.Id, m.Amount);
             else j.DrId(account.Id, -m.Amount).Cr(SystemAccounts.Cash, -m.Amount);
-            var today = DateOnly.FromDateTime(DateTime.Now);
+            var today = IndiaTime.Today;
             var fy = await years.ForDateAsync(today, ct);
             await ledger.PostAsync("PosCash", m.Id, $"SHIFT-{s.Id}", today, s.BranchId, fy.Id, j.Lines,
                 $"Counter cash {(m.Amount > 0 ? "in" : "out")}: {m.Reason}", ct);
@@ -177,7 +177,7 @@ public class PosService(IAppDbContext db, ICurrentUser user, TradeDocumentServic
     {
         user.Authorize(dto.Type, SalesChannel.Counter, TradeAction.Post);
         if (dto.Type is not (DocType.SalesInvoice or DocType.SalesReturn)) throw new DomainException("Only bills and returns are made at the counter.");
-        return await docs.SaveAndPostAsync(dto with { Channel = SalesChannel.Counter, Date = DateOnly.FromDateTime(DateTime.Now) }, ct);
+        return await docs.SaveAndPostAsync(dto with { Channel = SalesChannel.Counter, Date = IndiaTime.Today }, ct);
     }
 
     /// <summary>Parks a bill as a draft to finish later.</summary>

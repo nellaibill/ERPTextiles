@@ -30,7 +30,7 @@ public class ReminderService(IAppDbContext db, PartyBalanceService balances)
         var logs = await db.Set<ReminderLog>().AsNoTracking().Where(r => r.Kind == "Payment" && ids.Contains(r.PartyId))
             .GroupBy(r => r.PartyId).Select(g => new { Id = g.Key, Last = g.Max(r => r.CreatedAt), Count = g.Count() })
             .ToDictionaryAsync(x => x.Id, ct);
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = IndiaTime.Today;
         var rows = new List<PaymentReminderRow>();
         foreach (var p in owing)
         {

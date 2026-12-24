@@ -16,7 +16,7 @@ public partial class DataSeeder
 
         var showroom = await db.Set<Location>().OrderBy(l => l.Id).FirstAsync(l => l.Type == LocationType.Showroom, ct);
         var variants = await db.Set<ItemVariant>().Include(v => v.Item).OrderBy(v => v.Id).ToListAsync(ct);
-        var date = DateOnly.FromDateTime(DateTime.Today);
+        var date = IndiaTime.Today;
         var fy = await years.ForDateAsync(date, ct);
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);

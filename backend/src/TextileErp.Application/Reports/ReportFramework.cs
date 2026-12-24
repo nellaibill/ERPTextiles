@@ -44,7 +44,7 @@ public class ReportArgs(IReadOnlyDictionary<string, string?> values)
     public long? Id(string name) => this[name] is { } s && long.TryParse(s, out var v) && v > 0 ? v : null;
     public bool Flag(string name) => this[name] is "true" or "1" or "on";
 
-    public static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
+    public static DateOnly Today => IndiaTime.Today;
     /// <summary>"from" defaults to the start of the current financial year, "to" and "asOf" to today.</summary>
     public DateOnly From => Date("from", FinancialYear.For(Today).start);
     public DateOnly To => Date("to", Today);
@@ -183,7 +183,7 @@ public class ReportService(IEnumerable<IReport> reports, ICurrentUser user, Comp
         ws.Columns().AdjustToContents(head, Math.Min(rowNo, head + 500), 8, 60);
         using var ms = new MemoryStream();
         wb.SaveAs(ms);
-        return (ms.ToArray(), $"{Sheet(result.Title)} {DateTime.Now:yyyy-MM-dd}.xlsx");
+        return (ms.ToArray(), $"{Sheet(result.Title)} {IndiaTime.Now:yyyy-MM-dd}.xlsx");
     }
 
     private static void SetValue(IXLCell cell, ColType type, object? v)

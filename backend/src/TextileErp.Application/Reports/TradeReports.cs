@@ -257,7 +257,7 @@ public class PendingOrdersReport(IAppDbContext db) : IReport
             ORDER BY d.date, d.id, l.line_no
             """, ct, type, a.Id("partyId"));
         var purchase = type == "PurchaseOrder";
-        return new ReportResult(purchase ? "Pending purchase orders" : "Pending sales orders", $"As on {DateTime.Today:dd-MM-yyyy}",
+        return new ReportResult(purchase ? "Pending purchase orders" : "Pending sales orders", $"As on {IndiaTime.Now:dd-MM-yyyy}",
             [new("docNo", "Order"), new("date", "Date", ColType.Date), new("party", purchase ? "Supplier" : "Customer"), new("item", "Item"),
              new("ordered", "Ordered", ColType.Qty), new("done", purchase ? "Received" : "Delivered", ColType.Qty), new("pending", "Pending", ColType.Qty, true),
              new("rate", "Rate", ColType.Money), new("value", "Pending value", ColType.Money, true), new("days", "Days old", ColType.Int)],

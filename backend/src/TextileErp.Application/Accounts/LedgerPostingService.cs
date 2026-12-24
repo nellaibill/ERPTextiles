@@ -80,7 +80,7 @@ public class PartyBalanceService(IAppDbContext db, LedgerPostingService ledger)
             .Where(d => d.PartyId == partyId && d.Status == DocStatus.Posted && d.Type == DocType.SalesInvoice && d.Channel == SalesChannel.Wholesale)
             .OrderByDescending(d => d.Date).ThenByDescending(d => d.Id)
             .Select(d => new { d.NetAmount, d.DueDate, d.Date }).ToListAsync(ct);
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = IndiaTime.Today;
         decimal left = Math.Max(balance, 0), overdue = 0;
         DateOnly? oldest = null;
         foreach (var inv in invoices)

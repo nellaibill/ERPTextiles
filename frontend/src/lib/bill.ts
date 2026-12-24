@@ -18,6 +18,8 @@ export function billOptions(c?: Company) {
 /** What the customer still owes on a sales bill: the total less everything paid except "on account". */
 export function amountDue(doc: TradeDoc) {
   if (doc.type !== 'SalesInvoice' || doc.status === 'Cancelled') return 0
+  // A posted bill to a customer: what is still owed on it today, so a reprint asks only for the rest.
+  if (doc.balanceDue !== null && doc.balanceDue !== undefined) return doc.balanceDue
   const paid = doc.payments.filter((p) => p.mode !== 'Credit').reduce((s, p) => s + p.amount, 0)
   return Math.max(0, Math.round((doc.netAmount - paid) * 100) / 100)
 }

@@ -120,7 +120,7 @@ public partial class TradeDocumentService(IAppDbContext db, ICurrentUser user, F
         var srcDto = await ToDtoAsync(src, ct);
         var template = srcDto with
         {
-            Id = 0, Type = target, DocNo = null, Status = DocStatus.Draft, Date = DateOnly.FromDateTime(DateTime.Today),
+            Id = 0, Type = target, DocNo = null, Status = DocStatus.Draft, Date = IndiaTime.Today,
             DueDate = null, PostedAt = null, CancelReason = null, Version = 0, Payments = [], Tendered = 0, ChangeGiven = 0,
             ShiftId = null, TerminalId = null, BillDiscount = target is DocType.SalesReturn or DocType.PurchaseReturn ? 0 : src.BillDiscount,
             OtherCharges = target is DocType.SalesReturn or DocType.PurchaseReturn ? 0 : src.OtherCharges,
@@ -474,6 +474,30 @@ public partial class TradeDocumentService(IAppDbContext db, ICurrentUser user, F
         return await q.FirstOrDefaultAsync(d => d.Id == id && d.BranchId == user.BranchId, ct) ?? throw new NotFoundException("Document", id);
     }
 
+    /// <summary>
+    /// What is still owed on a posted sales invoice to a customer. Receipts aren't tied to bills, so, as in the aging
+    /// report and the overdue check, they settle the customer's oldest bills first: the bill keeps whatever part of the
+    /// customer's balance falls on it when the balance is laid over their bills from the newest back. Cancelled
+    /// documents (an entry and its reversal) are left out.
+    /// </summary>
+    private async Task<decimal?> BalanceDueAsync(TradeDocument d, CancellationToken ct)
+    {
+        if (d.Type != DocType.SalesInvoice || d.Status != DocStatus.Posted || d.PartyId is not { } partyId) return null;
+        var opening = await db.Set<Party>().Where(p => p.Id == partyId).Select(p => p.OpeningBalance).FirstAsync(ct);
+        var entries = await db.Set<LedgerEntry>().AsNoTracking().Where(e => e.PartyId == partyId)
+            .Select(e => new { e.Id, e.Date, e.Debit, e.Credit, e.SourceType, e.SourceId, e.IsReversal }).ToListAsync(ct);
+        var reversed = entries.Where(e => e.IsReversal).Select(e => (e.SourceType, e.SourceId)).ToHashSet();
+        entries = entries.Where(e => !reversed.Contains((e.SourceType, e.SourceId))).ToList();
+        var left = opening + entries.Sum(e => e.Debit - e.Credit);
+        foreach (var bill in entries.Where(e => e.Debit > e.Credit).OrderByDescending(e => e.Date).ThenByDescending(e => e.Id))
+        {
+            var take = Math.Max(0, Math.Min(left, bill.Debit - bill.Credit));
+            if (bill.SourceType == nameof(DocType.SalesInvoice) && bill.SourceId == d.Id) return take;
+            left -= take;
+        }
+        return 0;
+    }
+
     private async Task<TradeDocumentDto> ToDtoAsync(TradeDocument d, CancellationToken ct)
     {
         Dictionary<long, decimal> consumed = [];
@@ -500,6 +524,7 @@ public partial class TradeDocumentService(IAppDbContext db, ICurrentUser user, F
             : await db.Set<Salesman>().AsNoTracking().Where(s => salesmanIds.Contains(s.Id))
                 .ToDictionaryAsync(s => s.Id, s => new { s.Code, s.Name }, ct);
         var loyalty = await LoyaltyForDtoAsync(d, ct);
+        var balanceDue = await BalanceDueAsync(d, ct);
         var billedBy = d.CreatedBy is { } uid
             ? await db.Set<User>().AsNoTracking().Where(u => u.Id == uid).Select(u => u.FullName).FirstOrDefaultAsync(ct)
             : null;
@@ -522,6 +547,6 @@ public partial class TradeDocumentService(IAppDbContext db, ICurrentUser user, F
             d.Payments.Select(p => new PaymentDto(p.Mode, p.Amount, p.Reference)).ToList(), d.Version, d.EwayBillNo, d.EwayBillDate,
             string.IsNullOrWhiteSpace(billedBy) ? null : billedBy,
             d.SalesmanId is { } bsm ? salesmen.GetValueOrDefault(bsm)?.Name : null,
-            loyalty?.Earned, loyalty?.Redeemed, loyalty?.Balance);
+            loyalty?.Earned, loyalty?.Redeemed, loyalty?.Balance, balanceDue);
     }
 }

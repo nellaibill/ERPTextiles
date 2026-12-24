@@ -7,15 +7,23 @@ namespace TextileErp.Application.Trade;
 
 public enum TransportMode { Road = 1, Rail = 2, Air = 3, Ship = 4 }
 
+/// <summary>
+/// Why goods leave on a delivery challan, as the e-way bill portal's outward sub-supply types (the numbers are the
+/// portal's). A sale goes on the invoice; a challan is for job work (dyeing, printing, stitching), goods sent on
+/// approval or ahead of the invoice (Others, with a note), own use, line sales, exhibitions, or a buyer not yet known.
+/// </summary>
+public enum ChallanPurpose { JobWork = 4, OwnUse = 5, Others = 8, LineSales = 10, RecipientNotKnown = 11, Exhibition = 12 }
+
 public record EwayTransportRequest(TransportMode Mode, int? DistanceKm, string? VehicleNo, string? TransporterName,
-    string? TransporterId, string? TransportDocNo, DateOnly? TransportDocDate);
+    string? TransporterId, string? TransportDocNo, DateOnly? TransportDocDate,
+    ChallanPurpose? Purpose = null, string? PurposeNote = null);
 
 public record RecordEwayBillRequest(string EwayBillNo, DateOnly EwayBillDate);
 
 public record EwayBillFile(string FileName, bool BelowThreshold, object Json);
 
 /// <summary>
-/// E-way bills for wholesale invoices. Goods worth more than ₹50,000 need one before they move. The shop prepares a file
+/// E-way bills for wholesale invoices and delivery challans. Goods worth more than ₹50,000 need one before they move. The shop prepares a file
 /// here, uploads it on the government portal (ewaybillgst.gov.in → e-Waybill → Generate Bulk) or types the same details
 /// there, then records the 12-digit e-way bill number on the invoice so it prints on the bill and the LR.
 /// The file follows the portal's bulk-generation JSON, one bill per file.
@@ -26,19 +34,22 @@ public partial class EwayBillService(IAppDbContext db)
     public const decimal Threshold = 50000m;
     public const string FormatVersion = "1.0.0621";
 
-    private async Task<TradeDocument> InvoiceAsync(long id, CancellationToken ct)
+    private async Task<TradeDocument> DocumentAsync(long id, CancellationToken ct)
     {
         var d = await db.Set<TradeDocument>().Include(x => x.Lines).Include(x => x.Party)
                     .FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw new NotFoundException("Document", id);
-        if (d.Type != DocType.SalesInvoice) throw new DomainException("E-way bills are made from sales invoices.");
-        if (d.Status != DocStatus.Posted) throw new DomainException("Post the invoice first: an e-way bill needs its number.");
+        if (d.Type is not (DocType.SalesInvoice or DocType.DeliveryChallan))
+            throw new DomainException("E-way bills are made from sales invoices and delivery challans.");
+        if (d.Status != DocStatus.Posted)
+            throw new DomainException($"Post the {(d.Type == DocType.DeliveryChallan ? "challan" : "invoice")} first: an e-way bill needs its number.");
         return d;
     }
 
     /// <summary>Saves the transport details on the invoice and returns the file to upload on the e-way bill portal.</summary>
     public async Task<EwayBillFile> FileAsync(long id, EwayTransportRequest req, CancellationToken ct)
     {
-        var d = await InvoiceAsync(id, ct);
+        var d = await DocumentAsync(id, ct);
+        var challan = d.Type == DocType.DeliveryChallan;
         var co = await db.Set<Company>().AsNoTracking().FirstAsync(ct);
         var branch = await db.Set<Branch>().AsNoTracking().FirstAsync(b => b.Id == d.BranchId, ct);
 
@@ -52,6 +63,11 @@ public partial class EwayBillService(IAppDbContext db)
         if (transporterId.Length > 0 && transporterId.Length != 15) problems.Add("Transporter id must be 15 characters (their GSTIN or TRANSIN).");
         if (req.Mode != TransportMode.Road && string.IsNullOrWhiteSpace(req.TransportDocNo))
             problems.Add("For rail, air or ship give the transport document number (RR, airway bill or bill of lading).");
+        var purposeNote = (req.PurposeNote ?? "").Trim();
+        if (challan && (req.Purpose is null || !Enum.IsDefined(req.Purpose.Value)))
+            problems.Add("Choose why the goods are going on this challan: job work, sent on approval (others), own use and so on.");
+        if (challan && req.Purpose == ChallanPurpose.Others && purposeNote.Length == 0)
+            problems.Add("Say in a few words why the goods are going, e.g. \"Sale on approval\".");
 
         var fromGstin = branch.Gstin ?? co.Gstin;
         var fromPin = Pin(co.Pincode);
@@ -99,9 +115,9 @@ public partial class EwayBillService(IAppDbContext db)
         {
             userGstin = fromGstin,
             supplyType = "O",
-            subSupplyType = 1,
-            subSupplyDesc = "",
-            docType = "INV",
+            subSupplyType = challan ? (int)req.Purpose!.Value : 1,
+            subSupplyDesc = challan && req.Purpose == ChallanPurpose.Others ? Cut(purposeNote, 20) : "",
+            docType = challan ? "CHL" : "INV",
             docNo = d.DocNo,
             docDate = D(d.Date),
             transactionType = 1,
@@ -147,13 +163,13 @@ public partial class EwayBillService(IAppDbContext db)
     /// <summary>Records the e-way bill number the portal gave, so it prints on the invoice.</summary>
     public async Task RecordAsync(long id, RecordEwayBillRequest req, CancellationToken ct)
     {
-        var d = await InvoiceAsync(id, ct);
+        var d = await DocumentAsync(id, ct);
         var no = Regex.Replace(req.EwayBillNo ?? "", @"\s", "");
         if (!Regex.IsMatch(no, @"^\d{12}$")) throw new DomainException("An e-way bill number has 12 digits.");
-        var today = DateOnly.FromDateTime(DateTime.Today);
-        if (req.EwayBillDate < d.Date || req.EwayBillDate > today) throw new DomainException("The e-way bill date must be between the invoice date and today.");
+        var today = IndiaTime.Today;
+        if (req.EwayBillDate < d.Date || req.EwayBillDate > today) throw new DomainException("The e-way bill date must be between the bill date and today.");
         if (await db.Set<TradeDocument>().AnyAsync(x => x.EwayBillNo == no && x.Id != id, ct))
-            throw new DomainException("This e-way bill number is already on another invoice.");
+            throw new DomainException("This e-way bill number is already on another invoice or challan.");
         d.EwayBillNo = no;
         d.EwayBillDate = req.EwayBillDate;
         await db.SaveChangesAsync(ct);
@@ -161,7 +177,7 @@ public partial class EwayBillService(IAppDbContext db)
 
     public async Task ClearAsync(long id, CancellationToken ct)
     {
-        var d = await InvoiceAsync(id, ct);
+        var d = await DocumentAsync(id, ct);
         d.EwayBillNo = null;
         d.EwayBillDate = null;
         await db.SaveChangesAsync(ct);

@@ -109,7 +109,7 @@ public class ImportService(IAppDbContext db, ICurrentUser user, ItemService item
             {
                 case ImportKind.Items: (created, updated) = await ItemsAsync(rows, errors, notes, ct); break;
                 case ImportKind.Parties: (created, updated) = await PartiesAsync(rows, errors, ct); break;
-                case ImportKind.OpeningStock: created = await OpeningStockAsync(rows, date ?? DateOnly.FromDateTime(DateTime.Today), errors, notes, ct); break;
+                case ImportKind.OpeningStock: created = await OpeningStockAsync(rows, date ?? IndiaTime.Today, errors, notes, ct); break;
             }
         }
         catch (DbUpdateException e)

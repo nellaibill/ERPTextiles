@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert, App, Button, Col, DatePicker, Divider, Form, Input, InputNumber, Modal, Radio, Row, Space, Tag, Tooltip, Typography } from 'antd'
+import { Alert, App, Button, Col, DatePicker, Divider, Form, Input, InputNumber, Modal, Radio, Row, Select, Space, Tag, Tooltip, Typography } from 'antd'
 import { CarOutlined, DownloadOutlined, WhatsAppOutlined } from '@ant-design/icons'
 import { useQuery } from '@tanstack/react-query'
 import dayjs from 'dayjs'
@@ -69,11 +69,25 @@ export function WhatsAppBillButton({ doc, shopName, small }: { doc: TradeDoc; sh
   )
 }
 
-/** E-way bill on a posted wholesale invoice: needed when goods over ₹50,000 move. */
+/** Posted wholesale invoices and delivery challans can carry an e-way bill. */
+const ewayDoc = (doc: TradeDoc) =>
+  doc.status === 'Posted' && ((doc.type === 'SalesInvoice' && doc.channel === 'Wholesale') || doc.type === 'DeliveryChallan')
+
+/** Why goods leave on a challan: the e-way bill portal's outward sub-supply types. */
+const challanPurposes = [
+  { value: 'Others', label: 'Sent on approval / ahead of the invoice (others)' },
+  { value: 'JobWork', label: 'Job work (dyeing, printing, stitching…)' },
+  { value: 'OwnUse', label: 'Own use (to our other shop or godown)' },
+  { value: 'Exhibition', label: 'Exhibition or fair' },
+  { value: 'LineSales', label: 'Line sales' },
+  { value: 'RecipientNotKnown', label: 'Buyer not known yet' },
+]
+
+/** E-way bill on a posted wholesale invoice or delivery challan: needed when goods over ₹50,000 move. */
 export function EwayBillButton({ doc, onChanged }: { doc: TradeDoc; onChanged: () => void }) {
   const can = useCan()
   const [open, setOpen] = useState(false)
-  if (doc.type !== 'SalesInvoice' || doc.channel !== 'Wholesale' || doc.status !== 'Posted') return null
+  if (!ewayDoc(doc)) return null
   return <>
     <Button icon={<CarOutlined />} onClick={() => setOpen(true)} disabled={!can(P.SalesEdit)}>
       E-way bill {doc.ewayBillNo ? <Tag color="green" style={{ marginInlineEnd: 0 }}>{doc.ewayBillNo}</Tag> : doc.netAmount > EWAY_THRESHOLD && <Tag color="orange" style={{ marginInlineEnd: 0 }}>needed</Tag>}
@@ -84,7 +98,7 @@ export function EwayBillButton({ doc, onChanged }: { doc: TradeDoc; onChanged: (
 
 /** Shown on a posted invoice over ₹50,000 that has no e-way bill number yet. */
 export function EwayBillWarning({ doc }: { doc: TradeDoc }) {
-  if (doc.type !== 'SalesInvoice' || doc.channel !== 'Wholesale' || doc.status !== 'Posted' || doc.ewayBillNo || doc.netAmount <= EWAY_THRESHOLD) return null
+  if (!ewayDoc(doc) || doc.ewayBillNo || doc.netAmount <= EWAY_THRESHOLD) return null
   return <Alert type="warning" showIcon style={{ marginBottom: 12 }}
     title={`This bill is over ${rupees(EWAY_THRESHOLD)}: the goods need an e-way bill before they leave. Use the E-way bill button.`} />
 }
@@ -95,6 +109,8 @@ function EwayBillModal({ doc, open, onClose, onChanged }: { doc: TradeDoc; open:
   const [numberForm] = Form.useForm()
   const [busy, setBusy] = useState(false)
   const mode = Form.useWatch('mode', form)
+  const purpose = Form.useWatch('purpose', form)
+  const challan = doc.type === 'DeliveryChallan'
 
   const download = async () => {
     const v = await form.validateFields()
@@ -125,7 +141,7 @@ function EwayBillModal({ doc, open, onClose, onChanged }: { doc: TradeDoc; open:
     setBusy(true)
     try {
       await api.put(`/docs/${doc.id}/eway-bill`, { ewayBillNo: v.ewayBillNo, ewayBillDate: v.ewayBillDate.format('YYYY-MM-DD') })
-      message.success('E-way bill number saved. It prints on the invoice.')
+      message.success(`E-way bill number saved. It prints on the ${challan ? 'challan' : 'invoice'}.`)
       onChanged()
       onClose()
     } catch (e) {
@@ -141,7 +157,8 @@ function EwayBillModal({ doc, open, onClose, onChanged }: { doc: TradeDoc; open:
         if (!o) return
         form.resetFields()
         numberForm.resetFields()
-        form.setFieldsValue({ mode: 'Road', distanceKm: 0, vehicleNo: doc.vehicleNo, transporterName: doc.transport, transportDocNo: doc.lrNo })
+        form.setFieldsValue({ mode: 'Road', distanceKm: 0, vehicleNo: doc.vehicleNo, transporterName: doc.transport, transportDocNo: doc.lrNo,
+          ...(challan ? { purpose: 'Others', purposeNote: 'Sale on approval' } : {}) })
         numberForm.setFieldsValue({ ewayBillNo: doc.ewayBillNo, ewayBillDate: doc.ewayBillDate ? dayjs(doc.ewayBillDate) : dayjs() })
       }}>
       <Typography.Paragraph type="secondary">
@@ -151,6 +168,20 @@ function EwayBillModal({ doc, open, onClose, onChanged }: { doc: TradeDoc; open:
       <Typography.Paragraph>Bill value <b>{rupees(doc.netAmount)}</b>{doc.netAmount > EWAY_THRESHOLD ? ': e-way bill needed.' : `: not needed up to ${money(EWAY_THRESHOLD)}.`}</Typography.Paragraph>
       <Form form={form} layout="vertical">
         <Row gutter={12}>
+          {challan && <>
+            <Col span={purpose === 'Others' ? 14 : 24}>
+              <Form.Item name="purpose" label="Why the goods are going" rules={[{ required: true }]}>
+                <Select options={challanPurposes} />
+              </Form.Item>
+            </Col>
+            {purpose === 'Others' && (
+              <Col span={10}>
+                <Form.Item name="purposeNote" label="In a few words" rules={[{ required: true, whitespace: true }]} extra="Up to 20 letters on the portal.">
+                  <Input maxLength={20} />
+                </Form.Item>
+              </Col>
+            )}
+          </>}
           <Col span={24}>
             <Form.Item name="mode" label="Transport">
               <Radio.Group optionType="button" options={[{ value: 'Road', label: 'Road' }, { value: 'Rail', label: 'Rail' }, { value: 'Air', label: 'Air' }, { value: 'Ship', label: 'Ship' }]} />

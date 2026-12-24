@@ -104,7 +104,7 @@ public partial class DataSeeder(IAppDbContext db, IPasswordHasher<User> hasher, 
                 new Location { BranchId = branch.Id, Code = "GODOWN", Name = "Godown", Type = LocationType.Godown });
         }
 
-        await years.ForDateAsync(DateOnly.FromDateTime(DateTime.Today), ct);
+        await years.ForDateAsync(IndiaTime.Today, ct);
 
         var roles = new (string Name, string Description, string[] Perms)[]
         {

@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using TextileErp.Application.Accounts;
 using TextileErp.Application.Masters;
 using TextileErp.Application.Messaging;
 using TextileErp.Application.Reports;
@@ -71,6 +72,66 @@ public class BillingExtrasTests(ApiFixture api)
         // Only a posted invoice has a number to put on the e-way bill.
         var draft = await api.PostAsync<TradeDocumentDto>("docs", Doc(DocType.SalesInvoice, shop, buyer.Id, api.Today, Line(variant, 1, 600)));
         Assert.Contains("Post the invoice", await api.PostRefusedAsync($"docs/{draft.Id}/eway-bill/file", road));
+    }
+
+    [DbFact]
+    public async Task A_delivery_challan_gets_an_eway_bill_with_why_the_goods_go()
+    {
+        var variant = await StockedVariantAsync(400, 600, 200);
+        var jobWorker = await CustomerWithPinAsync("33", "641602");
+        var shop = await api.ShowroomAsync();
+        var company = await api.GetAsync<CompanyDto>("admin/company");
+        (await api.Client.PutAsJsonAsync("admin/company", company with { Pincode = "641604", Address = "5 Mill Street", City = "Tiruppur" }, Json)).EnsureSuccessStatusCode();
+        var dc = await api.PostDocAsync(Doc(DocType.DeliveryChallan, shop, jobWorker.Id, api.Today, Line(variant, 100, 600)));
+        var road = new EwayTransportRequest(TransportMode.Road, 15, "TN39AB1234", null, null, null, null);
+
+        // A challan says why the goods go: the portal checks it against the challan document type.
+        Assert.Contains("why the goods are going", await api.PostRefusedAsync($"docs/{dc.Id}/eway-bill/file", road));
+        Assert.Contains("few words", await api.PostRefusedAsync($"docs/{dc.Id}/eway-bill/file", road with { Purpose = ChallanPurpose.Others }));
+
+        var job = (await api.PostAsync<JsonElement>($"docs/{dc.Id}/eway-bill/file", road with { Purpose = ChallanPurpose.JobWork }))
+            .GetProperty("json").GetProperty("billLists")[0];
+        Assert.Equal(("CHL", 4, dc.DocNo), (job.GetProperty("docType").GetString(), job.GetProperty("subSupplyType").GetInt32(), job.GetProperty("docNo").GetString()));
+        var approval = (await api.PostAsync<JsonElement>($"docs/{dc.Id}/eway-bill/file",
+            road with { Purpose = ChallanPurpose.Others, PurposeNote = "Sale on approval, invoice to follow" })).GetProperty("json").GetProperty("billLists")[0];
+        Assert.Equal((8, "Sale on approval, in"), (approval.GetProperty("subSupplyType").GetInt32(), approval.GetProperty("subSupplyDesc").GetString()));
+        Assert.Equal(63000m, approval.GetProperty("totInvValue").GetDecimal());
+
+        (await api.Client.PutAsJsonAsync($"docs/{dc.Id}/eway-bill", new RecordEwayBillRequest("221133445566", api.Today), Json)).EnsureSuccessStatusCode();
+        Assert.Equal("221133445566", (await api.GetAsync<TradeDocumentDto>($"docs/{dc.Id}")).EwayBillNo);
+
+        // Quotations and orders don't move goods.
+        var so = await api.PostDocAsync(Doc(DocType.SalesOrder, shop, jobWorker.Id, api.Today, Line(variant, 1, 600)));
+        Assert.Contains("invoices and delivery challans", await api.PostRefusedAsync($"docs/{so.Id}/eway-bill/file", road));
+    }
+
+    [DbFact]
+    public async Task A_bill_shows_what_is_still_owed_on_it_after_part_payments()
+    {
+        var variant = await StockedVariantAsync(400, 600, 200);
+        var buyer = await CustomerWithPinAsync("33", "641601");
+        var shop = await api.ShowroomAsync();
+        var bank = await api.IdAsync("ledger_accounts", "code", "BANK");
+        var older = await api.PostDocAsync(Doc(DocType.SalesInvoice, shop, buyer.Id, api.Today.AddDays(-10), Line(variant, 10, 600)));
+        Assert.Equal(6300m, (await api.GetAsync<TradeDocumentDto>($"docs/{older.Id}")).BalanceDue);
+
+        // A receipt of 2,000 settles the oldest bill first; a newer bill stays fully owed.
+        await api.PostAsync<VoucherDto>("accounts/vouchers", new VoucherDto(0, VoucherType.Receipt, null, api.Today.AddDays(-5), DocStatus.Draft, bank, null,
+            buyer.Id, null, null, 2000, PaymentMode.Bank, "UPI 7781", null, [], null, null, 0));
+        var newer = await api.PostDocAsync(Doc(DocType.SalesInvoice, shop, buyer.Id, api.Today, Line(variant, 1, 600)));
+        Assert.Equal(4300m, (await api.GetAsync<TradeDocumentDto>($"docs/{older.Id}")).BalanceDue);
+        Assert.Equal(630m, (await api.GetAsync<TradeDocumentDto>($"docs/{newer.Id}")).BalanceDue);
+
+        // A cancelled bill neither owes nor takes any of the receipt.
+        var wrong = await api.PostDocAsync(Doc(DocType.SalesInvoice, shop, buyer.Id, api.Today.AddDays(-12), Line(variant, 2, 600)));
+        await api.PostAsync<TradeDocumentDto>($"docs/{wrong.Id}/cancel", new CancelRequest("Test: billed twice"));
+        Assert.Equal(4300m, (await api.GetAsync<TradeDocumentDto>($"docs/{older.Id}")).BalanceDue);
+        Assert.Null((await api.GetAsync<TradeDocumentDto>($"docs/{wrong.Id}")).BalanceDue);
+
+        // Paying the rest clears both.
+        await api.PostAsync<VoucherDto>("accounts/vouchers", new VoucherDto(0, VoucherType.Receipt, null, api.Today, DocStatus.Draft, bank, null,
+            buyer.Id, null, null, 4930, PaymentMode.Bank, "UPI 7790", null, [], null, null, 0));
+        Assert.Equal((0m, 0m), ((await api.GetAsync<TradeDocumentDto>($"docs/{older.Id}")).BalanceDue, (await api.GetAsync<TradeDocumentDto>($"docs/{newer.Id}")).BalanceDue));
     }
 
     [DbFact]

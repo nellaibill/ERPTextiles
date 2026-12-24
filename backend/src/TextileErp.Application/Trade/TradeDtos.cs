@@ -27,7 +27,9 @@ public record TradeDocumentDto(
     // For the printed bill: who made it, and the bill's salesman.
     string? BilledBy = null, string? SalesmanName = null,
     // Counter bills: loyalty points earned and used on this bill, and the customer's balance now.
-    int? LoyaltyEarned = null, int? LoyaltyRedeemed = null, int? LoyaltyBalance = null) : IVersioned;
+    int? LoyaltyEarned = null, int? LoyaltyRedeemed = null, int? LoyaltyBalance = null,
+    // Posted sales invoice to a customer: what is still owed on it today (payments settle the oldest bills first).
+    decimal? BalanceDue = null) : IVersioned;
 
 public record TradeListRow(long Id, DocType Type, SalesChannel Channel, string? DocNo, DateOnly Date, string? PartyName,
     string? Reference, decimal TaxableAmount, decimal NetAmount, DocStatus Status, int Lines, DateOnly? DueDate);

@@ -17,7 +17,7 @@ public class DashboardService(IAppDbContext db, ICurrentUser user)
 {
     public async Task<Dashboard> GetAsync(CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = IndiaTime.Today;
         var monthStart = new DateOnly(today.Year, today.Month, 1);
         var sales = user.Has(Permissions.ReportsView);
 

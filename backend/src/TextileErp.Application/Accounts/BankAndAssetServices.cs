@@ -52,7 +52,7 @@ public class BankReconciliationService(IAppDbContext db)
         var ids = r.Entries.Select(e => e.EntryId).Distinct().ToList();
         var entries = await db.Set<LedgerEntry>().Where(e => ids.Contains(e.Id) && e.AccountId == r.AccountId).ToDictionaryAsync(e => e.Id, ct);
         if (entries.Count != ids.Count) throw new DomainException("Some entries are not in this bank account. Refresh and try again.");
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = IndiaTime.Today;
         foreach (var c in r.Entries)
         {
             var e = entries[c.EntryId];
@@ -161,7 +161,7 @@ public class FixedAssetService(IAppDbContext db, VoucherService vouchers)
 
     public async Task<VoucherDto> PostAsync(PostDepreciationRequest r, CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = IndiaTime.Today;
         var end = FinancialYear.For(r.YearEnd ?? today).end;
         if (end > today)
             throw new DomainException($"Depreciation is a year-end entry: post it on or after {end:dd-MM-yyyy}, once the year's purchases and sales are in. The register shows the proposed figures meanwhile.");
