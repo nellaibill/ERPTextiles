@@ -52,9 +52,12 @@ SELECT t, n FROM (
   SELECT 8, 'Users', count(*) FROM users) x ORDER BY o
 "@
     $map = [ordered]@{}
-    foreach ($line in (& $psql -h $dbHost -p $dbPort -U $dbUser -d $Database -w -tA -F '|' -c $sql)) {
+    $lines = & $psql -h $dbHost -p $dbPort -U $dbUser -d $Database -w -tA -F '|' -v ON_ERROR_STOP=1 -c $sql
+    if ($LASTEXITCODE) { throw "Could not read the shop's tables in database '$Database'." }
+    foreach ($line in $lines) {
         $p = $line -split '\|'; if ($p.Count -eq 2) { $map[$p[0]] = [long]$p[1] }
     }
+    if ($map.Count -eq 0) { throw "Database '$Database' has none of the shop's tables." }
     $map
 }
 
@@ -72,7 +75,7 @@ try {
             $watch = [Diagnostics.Stopwatch]::StartNew()
             & $pgRestore -h $dbHost -p $dbPort -U $dbUser -d $scratch -w --no-owner --exit-on-error $File
             if ($LASTEXITCODE) { throw "The restore failed: this backup is not usable." }
-            $restored = Get-Counts $scratch
+            $restored = try { Get-Counts $scratch } catch { throw "The backup restored, but it does not hold the shop's data: $($_.Exception.Message)" }
             $live = try { Get-Counts $db } catch { @{} }
             Write-Host ""
             Write-Host ("{0,-20} {1,12} {2,12}" -f '', 'In backup', 'Live now')
@@ -108,8 +111,10 @@ try {
         Write-Step "Restoring (one transaction: an error leaves the database as it was)"
         & $pgRestore -h $dbHost -p $dbPort -U $dbUser -d $db -w --clean --if-exists --no-owner --single-transaction --exit-on-error $File
         if ($LASTEXITCODE) { throw "The restore failed. The database was left as it was." }
-        $counts = Get-Counts $db
-        foreach ($k in $counts.Keys) { Write-Host ("  {0,-20} {1,12:N0}" -f $k, $counts[$k]) }
+        try {
+            $counts = Get-Counts $db
+            foreach ($k in $counts.Keys) { Write-Host ("  {0,-20} {1,12:N0}" -f $k, $counts[$k]) }
+        } catch { Write-Warning $_.Exception.Message }
     } finally {
         if ($svc) {
             Write-Step "Starting the service"
