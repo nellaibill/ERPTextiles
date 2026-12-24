@@ -135,6 +135,41 @@ public class BillingExtrasTests(ApiFixture api)
     }
 
     [DbFact]
+    public async Task The_day_summary_adds_up_the_day_and_goes_to_the_owner()
+    {
+        // A quiet day of its own, with stock bought that day: what other tests post doesn't land on it.
+        var day = api.Today.AddDays(-75);
+        var item = await api.CreateItemAsync("GST 5% (fabrics)", purchase: 400, sale: 600);
+        var supplier = await api.CreatePartyAsync(PartyType.Supplier, "33");
+        var shop = await api.ShowroomAsync();
+        await api.PostDocAsync(Doc(DocType.PurchaseInvoice, shop, supplier.Id, day, Line(item.Variants[0].Id, 10, 400)));
+        var local = await api.CreatePartyAsync(PartyType.Customer, "33");
+        var outside = await CustomerWithPinAsync("29", "560001");
+        var url = $"dashboard/day-summary?date={day:yyyy-MM-dd}";
+        var before = await api.GetAsync<DaySummary>(url);
+
+        await api.PostDocAsync(Doc(DocType.SalesInvoice, shop, local.Id, day, Line(item.Variants[0].Id, 2, 600)));   // 1,200 + CGST 30 + SGST 30
+        await api.PostDocAsync(Doc(DocType.SalesInvoice, shop, outside.Id, day, Line(item.Variants[0].Id, 1, 600))); // 600 + IGST 30 (Karnataka)
+        var after = await api.GetAsync<DaySummary>(url);
+        Assert.Equal((before.Bills + 2, before.Sales + 1890m, before.Taxable + 1800m), (after.Bills, after.Sales, after.Taxable));
+        Assert.Equal((before.Cgst + 30m, before.Sgst + 30m, before.Igst + 30m), (after.Cgst, after.Sgst, after.Igst));
+        Assert.Equal(before.Purchases, after.Purchases);
+        Assert.Equal(before.OnCredit + 1890m, after.OnCredit);   // wholesale invoices billed without payment are to collect
+        Assert.Contains("IGST", after.Text);
+        Assert.Contains($"Sales: {after.Bills} bills, {DaySummaryService.Inr(after.Sales)}", after.Text);
+        Assert.NotNull(after.Receivable);   // the owner sees what customers owe
+        Assert.Contains("Customers owe", after.Text);
+        Assert.Equal("₹1,23,456", DaySummaryService.Inr(123456));
+        Assert.Equal("₹12,34,567.50", DaySummaryService.Inr(1234567.5m));
+
+        // It goes to the owner's WhatsApp, typed any way.
+        var company = await api.GetAsync<CompanyDto>("admin/company");
+        Assert.Contains("10-digit", await PutRefusedAsync("admin/company", company with { OwnerPhone = "12345" }));
+        (await api.Client.PutAsJsonAsync("admin/company", company with { OwnerPhone = "+91 98765-43210" }, Json)).EnsureSuccessStatusCode();
+        Assert.Equal("9876543210", (await api.GetAsync<DaySummary>("dashboard/day-summary")).OwnerPhone);
+    }
+
+    [DbFact]
     public async Task Profit_shows_on_the_bill_and_in_profit_by_bill()
     {
         var variant = await StockedVariantAsync(400, 600, 50);

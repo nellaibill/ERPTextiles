@@ -11,7 +11,8 @@ public record CompanyDto(string Name, string? LegalName, string? Gstin, string S
     string? Tagline = null, string? LogoDataUrl = null, string? UpiId = null, int ReceiptWidthMm = 80,
     bool BillShowBiller = true, bool BillShowSalesman = true, bool BillShowItemCode = false, bool BillShowHsn = true,
     bool BillShowLineTax = false, bool BillHsnSummary = true, bool BillShowInclusiveNote = true, string? BillCopyLabel = null,
-    bool LoyaltyEnabled = false, decimal LoyaltyPointsPer100 = 1, decimal LoyaltyPointValue = 1, int LoyaltyMinRedeem = 100);
+    bool LoyaltyEnabled = false, decimal LoyaltyPointsPer100 = 1, decimal LoyaltyPointValue = 1, int LoyaltyMinRedeem = 100,
+    string? OwnerPhone = null);
 
 public class CompanyValidator : AbstractValidator<CompanyDto>
 {
@@ -29,10 +30,24 @@ public class CompanyValidator : AbstractValidator<CompanyDto>
         RuleFor(x => x.LoyaltyPointsPer100).InclusiveBetween(0.01m, 100).When(x => x.LoyaltyEnabled).WithMessage("Points per ₹100 is between 0.01 and 100.");
         RuleFor(x => x.LoyaltyPointValue).InclusiveBetween(0.01m, 100).When(x => x.LoyaltyEnabled).WithMessage("A point is worth between ₹0.01 and ₹100.");
         RuleFor(x => x.LoyaltyMinRedeem).InclusiveBetween(0, 100_000);
+        RuleFor(x => x.OwnerPhone).Must(p => Mobile.Normalise(p) is not null).When(x => !string.IsNullOrWhiteSpace(x.OwnerPhone))
+            .WithMessage("Enter the owner's 10-digit mobile number.");
         RuleFor(x => x.UpiId).Matches(@"^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9]{1,63}$").When(x => !string.IsNullOrWhiteSpace(x.UpiId))
             .WithMessage("Not a UPI ID: it looks like shopname@okaxis.");
         RuleFor(x => x.LogoDataUrl).Must(BillLogo.IsAllowed).When(x => !string.IsNullOrEmpty(x.LogoDataUrl))
             .WithMessage("The logo must be a PNG, JPEG or WebP picture under 300 KB.");
+    }
+}
+
+/// <summary>Indian mobile numbers, typed any way (+91 98765 43210, 098765-43210), kept as the 10 digits.</summary>
+public static class Mobile
+{
+    public static string? Normalise(string? phone)
+    {
+        var d = new string((phone ?? "").Where(char.IsAsciiDigit).ToArray());
+        if (d.Length == 12 && d.StartsWith("91")) d = d[2..];
+        else if (d.Length == 11 && d.StartsWith('0')) d = d[1..];
+        return d.Length == 10 && d[0] is >= '6' and <= '9' ? d : null;
     }
 }
 
@@ -55,7 +70,7 @@ public class CompanyService(IAppDbContext db, IValidator<CompanyDto> validator)
             c.AllowNegativeStock, c.RoundOffTotals, c.PosPriceIncludesTax, c.InvoiceFooter, c.BankDetails, c.ItemField1, c.ItemField2, c.ItemField3,
             c.ShowItemFieldsOnBill, c.Tagline, c.LogoDataUrl, c.UpiId, c.ReceiptWidthMm, c.BillShowBiller, c.BillShowSalesman,
             c.BillShowItemCode, c.BillShowHsn, c.BillShowLineTax, c.BillHsnSummary, c.BillShowInclusiveNote, c.BillCopyLabel,
-            c.LoyaltyEnabled, c.LoyaltyPointsPer100, c.LoyaltyPointValue, c.LoyaltyMinRedeem);
+            c.LoyaltyEnabled, c.LoyaltyPointsPer100, c.LoyaltyPointValue, c.LoyaltyMinRedeem, c.OwnerPhone);
     }
 
     /// <summary>The company row, read without tracking. Used for settings during posting.</summary>
@@ -80,6 +95,7 @@ public class CompanyService(IAppDbContext db, IValidator<CompanyDto> validator)
         c.LoyaltyEnabled = d.LoyaltyEnabled;
         if (d.LoyaltyEnabled) (c.LoyaltyPointsPer100, c.LoyaltyPointValue) = (d.LoyaltyPointsPer100, d.LoyaltyPointValue);
         c.LoyaltyMinRedeem = d.LoyaltyMinRedeem;
+        c.OwnerPhone = Mobile.Normalise(d.OwnerPhone);
 
         // Branches without their own state/GSTIN follow the company.
         foreach (var b in await db.Set<Branch>().Where(b => b.StateCode == "" || b.Gstin == null).ToListAsync(ct))

@@ -58,6 +58,9 @@ public class Company : AuditableEntity
     /// <summary>Points a customer must have before they can use them.</summary>
     public int LoyaltyMinRedeem { get; set; } = 100;
 
+    /// <summary>The owner's WhatsApp number (10 digits): the day summary goes there in one click.</summary>
+    public string? OwnerPhone { get; set; }
+
     public IEnumerable<(string Label, string Value)> ItemDetails(Item i) =>
         new[] { (ItemField1, i.Field1), (ItemField2, i.Field2), (ItemField3, i.Field3) }
             .Where(x => !string.IsNullOrWhiteSpace(x.Item1) && !string.IsNullOrWhiteSpace(x.Item2)).Select(x => (x.Item1!, x.Item2!));

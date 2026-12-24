@@ -55,6 +55,7 @@ public partial class AppDbContext(DbContextOptions<AppDbContext> options, ICurre
             e.Property(x => x.Tagline).HasMaxLength(120);
             e.Property(x => x.UpiId).HasMaxLength(60);
             e.Property(x => x.BillCopyLabel).HasMaxLength(40);
+            e.Property(x => x.OwnerPhone).HasMaxLength(10);
             e.Property(x => x.LoyaltyPointsPer100).HasPrecision(9, 2);
             e.Property(x => x.LoyaltyPointValue).HasPrecision(9, 2);
         });

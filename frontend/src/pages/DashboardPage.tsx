@@ -8,6 +8,7 @@ import { api } from '../api/client'
 import { P, useAuth, useCan } from '../auth/store'
 import { change, inrCompact, Legend, RankedBars, StackedColumns, StatTile, viz, type Series } from '../components/charts'
 import { money, qty } from '../lib/format'
+import { DaySummaryButton } from './DaySummary'
 
 type NameAmount = { name: string; amount: number; qty: number; count: number }
 type Dashboard = {
@@ -58,6 +59,7 @@ export function DashboardPage() {
           {can(P.SalesEdit) && <Button onClick={() => nav('/docs/SalesInvoice/new')}>New invoice</Button>}
           {can(P.PurchaseEdit) && <Button onClick={() => nav('/docs/GoodsReceipt/new')}>Receive goods</Button>}
           {can(P.AccountsPost) && <Button onClick={() => nav('/accounts/vouchers')}>Receipt / payment</Button>}
+          {can(P.ReportsView) && <DaySummaryButton />}
           <Button icon={<ReloadOutlined spin={isFetching} />} onClick={() => refetch()} aria-label="Refresh"
             title={dataUpdatedAt ? `Updated ${dayjs(dataUpdatedAt).format('hh:mm A')}` : undefined} />
         </Space>

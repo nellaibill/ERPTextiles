@@ -116,8 +116,12 @@ public class ReportsController(ReportService reports) : ApiController
 }
 
 [Route("api/v1/dashboard")]
-public class DashboardController(DashboardService dashboard) : ApiController
+public class DashboardController(DashboardService dashboard, DaySummaryService days) : ApiController
 {
     [HttpGet]
     public Task<Dashboard> Get(CancellationToken ct) => dashboard.GetAsync(ct);
+
+    /// <summary>One day's sales, GST, money and dues as WhatsApp text for the owner. Today when no date is given.</summary>
+    [HttpGet("day-summary")]
+    public Task<DaySummary> DaySummary([FromQuery] DateOnly? date, CancellationToken ct) => days.GetAsync(date, ct);
 }

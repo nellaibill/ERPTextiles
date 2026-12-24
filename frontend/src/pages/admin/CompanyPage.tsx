@@ -18,6 +18,8 @@ export type Company = {
   billShowLineTax?: boolean; billHsnSummary?: boolean; billShowInclusiveNote?: boolean; billCopyLabel?: string | null
   // Loyalty points on counter bills
   loyaltyEnabled?: boolean; loyaltyPointsPer100?: number; loyaltyPointValue?: number; loyaltyMinRedeem?: number
+  /** The owner's WhatsApp number: the day summary goes there in one click. */
+  ownerPhone?: string | null
 }
 
 const billSwitches: { name: keyof Company; label: string; extra?: string }[] = [
@@ -72,7 +74,13 @@ export function CompanyPage() {
           <Col span={12}><Form.Item name="address" label="Address"><Input.TextArea rows={2} /></Form.Item></Col>
           <Col span={6}><Form.Item name="city" label="City"><Input /></Form.Item></Col>
           <Col span={6}><Form.Item name="pincode" label="PIN code"><Input /></Form.Item></Col>
-          <Col span={12}><Form.Item name="email" label="Email"><Input /></Form.Item></Col>
+          <Col span={6}><Form.Item name="email" label="Email"><Input /></Form.Item></Col>
+          <Col span={6}>
+            <Form.Item name="ownerPhone" label="Owner's WhatsApp" extra="The day summary goes here in one click."
+              rules={[{ pattern: /^(\+?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}$/, message: '10-digit mobile number' }]}>
+              <Input inputMode="tel" placeholder="98765 43210" />
+            </Form.Item>
+          </Col>
           <Col span={12}><Form.Item name="bankDetails" label="Bank details (printed on wholesale invoices)"><Input.TextArea rows={2} /></Form.Item></Col>
           <Col span={24}><Form.Item name="invoiceFooter" label="Bill footer / terms"><Input.TextArea rows={2} placeholder="Goods once sold will not be taken back without the bill…" /></Form.Item></Col>
           <Col span={8}><Form.Item name="posPriceIncludesTax" label="Counter prices include GST" valuePropName="checked"><Switch /></Form.Item></Col>

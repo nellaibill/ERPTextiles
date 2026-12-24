@@ -21,6 +21,7 @@ import { LabelSheet, type LabelRow } from '../inventory/LabelsPage'
 import { docMeta, editorKey, lineValue, refusesZeroLines, zeroLines, zeroLinesText, type DocType, type TradeDoc, type TradeLine } from './docMeta'
 import { PrintModal } from './DocumentPrint'
 import { EwayBillButton, EwayBillWarning, ProfitLine, WhatsAppBillButton } from './BillExtras'
+import { dialogOpen, isSaveKey } from '../../lib/keys'
 
 const withKeys = (d: TradeDoc): TradeDoc => ({ ...d, lines: d.lines.map((l) => ({ ...l, key: newKey() })) })
 const d2 = (d: Dayjs | null) => (d ? d.format('YYYY-MM-DD') : null)
@@ -243,8 +244,10 @@ export function DocumentEditor({ type, id, fromId }: { type: DocType; id: number
             </Dropdown>
           )}
           {doc.status === 'Posted' && can(meta.perms.cancel) && <Button danger onClick={cancel}>Cancel</Button>}
-          {editable && <Button onClick={save} loading={busy}>Save draft</Button>}
-          {editable && can(meta.perms.post) && <Button type="primary" onClick={post} disabled={!doc.lines.length || !doc.partyId}>Post</Button>}
+          {editable && <Button onClick={save} loading={busy} title="Ctrl+S">Save draft</Button>}
+          {editable && can(meta.perms.post) && <Button type="primary" onClick={post} disabled={!doc.lines.length || !doc.partyId} title="F8">Post</Button>}
+          {editable && <EditorKeys onSave={busy ? undefined : save}
+            onPost={can(meta.perms.post) && doc.lines.length > 0 && doc.partyId && !busy ? post : undefined} />}
         </Space>
       }
     >
@@ -336,7 +339,10 @@ export function DocumentEditor({ type, id, fromId }: { type: DocType; id: number
 
       {editable && (
         <Flex gap={8} style={{ margin: '12px 0 8px' }} wrap>
-          <ScanBox locationId={outgoing ? doc.locationId : undefined} onScan={addVariant} style={{ width: 280 }} autoFocus={!!doc.partyId} />
+          <span className="doc-scan">
+            <ScanBox locationId={outgoing ? doc.locationId : undefined} onScan={addVariant} style={{ width: 280 }} autoFocus={!!doc.partyId}
+              placeholder="Scan barcode and press Enter (F2)" />
+          </span>
           <VariantPicker locationId={outgoing ? doc.locationId : undefined} onSelect={addVariant} style={{ width: 440 }} placeholder="Search item by name, code or SKU" />
           {previewError && doc.lines.length > 0 && <Typography.Text type="warning">{previewError}</Typography.Text>}
         </Flex>
@@ -450,4 +456,19 @@ export function DocumentEditor({ type, id, fromId }: { type: DocType; id: number
       </Modal>
     </Card>
   )
+}
+
+/** Keyboard on a draft, as on the counter: F2 scan, Ctrl+S save draft, F8 post. Quiet while a dialog is open. */
+function EditorKeys({ onSave, onPost }: { onSave?: () => void; onPost?: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (dialogOpen()) return
+      if (isSaveKey(e)) { e.preventDefault(); onSave?.() }
+      else if (e.key === 'F8') { e.preventDefault(); onPost?.() }
+      else if (e.key === 'F2') { e.preventDefault(); document.querySelector<HTMLInputElement>('.doc-scan input')?.focus() }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onSave, onPost])
+  return null
 }
