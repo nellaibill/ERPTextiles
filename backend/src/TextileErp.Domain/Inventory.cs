@@ -35,6 +35,11 @@ public class StockMovement : Entity
     public string DocNo { get; set; } = "";
     public long? DocLineId { get; set; }
     public bool IsReversal { get; set; }
+    /// <summary>
+    /// This move changed the item's average cost: goods in from a supplier or as opening stock, or back to a supplier.
+    /// Cancelling the document undoes that change the same way.
+    /// </summary>
+    public bool SetsCost { get; set; }
     public DateTime CreatedAt { get; set; }
 }
 

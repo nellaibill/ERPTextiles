@@ -3,11 +3,24 @@ using TextileErp.Domain;
 
 namespace TextileErp.Application.Setup;
 
+public record BooksLock(DateOnly? LockedUpTo);
+
 public class FinancialYearService(IAppDbContext db)
 {
-    /// <summary>Returns the financial year containing the date, creating it if needed. Closed years reject new entries.</summary>
+    /// <summary>
+    /// Returns the financial year containing the date, creating it if needed. Every entry is checked here before it is
+    /// posted or cancelled: closed years, days up to the books lock (GST returns filed) and days after today are refused.
+    /// </summary>
     public async Task<FinancialYear> ForDateAsync(DateOnly date, CancellationToken ct, bool allowClosed = false)
     {
+        if (!allowClosed)
+        {
+            if (date > IndiaTime.Today)
+                throw new DomainException($"This entry is dated {date:dd MMM yyyy}, after today. Entries can't be dated in the future.");
+            if (await LockedUpToAsync(ct) is { } locked && date <= locked)
+                throw new DomainException($"Entries up to {locked:dd MMM yyyy} are locked because the GST returns are filed, and this one is " +
+                    $"dated {date:dd MMM yyyy}. To change it, an admin moves the lock back under Admin > Financial years.");
+        }
         var fy = await db.Set<FinancialYear>().FirstOrDefaultAsync(f => f.StartDate <= date && f.EndDate >= date, ct);
         if (fy is null)
         {
@@ -19,6 +32,18 @@ public class FinancialYearService(IAppDbContext db)
         if (fy.IsClosed && !allowClosed)
             throw new DomainException($"Financial year {fy.Code} is closed. Entries are not allowed.");
         return fy;
+    }
+
+    public Task<DateOnly?> LockedUpToAsync(CancellationToken ct) =>
+        db.Set<Company>().AsNoTracking().OrderBy(c => c.Id).Select(c => c.BooksLockedUpTo).FirstOrDefaultAsync(ct);
+
+    /// <summary>Locks entries up to a day (usually the last day of the month whose returns are filed), or unlocks with null.</summary>
+    public async Task SetLockAsync(DateOnly? upTo, CancellationToken ct)
+    {
+        if (upTo > IndiaTime.Today) throw new DomainException("The lock can't be after today.");
+        var c = await db.Set<Company>().OrderBy(x => x.Id).FirstAsync(ct);
+        c.BooksLockedUpTo = upTo;
+        await db.SaveChangesAsync(ct);
     }
 
     public Task<List<FinancialYear>> ListAsync(CancellationToken ct) =>

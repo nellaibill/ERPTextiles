@@ -198,8 +198,8 @@ public partial class TradeDocumentService(IAppDbContext db, ICurrentUser user, F
         {
             // Remember the latest landed cost as the item's purchase price (an invoice may add freight to a receipt).
             if (e.Type is DocType.GoodsReceipt or DocType.PurchaseInvoice && l.CostRate > 0) l.Variant!.PurchasePrice = Money.R2(l.CostRate);
-            // Sales keep the cost at the time of sale, for margin reports.
-            if (!e.Info.IsPurchase) l.CostRate = l.Variant!.PurchasePrice;
+            // Sales keep the cost at the time of sale (the average cost), for margin reports.
+            if (!e.Info.IsPurchase) l.CostRate = Money.R2(l.Variant!.CurrentCost);
             if (l.SourceLineId is { } src && sourceTypes.TryGetValue(src, out var srcType) && DocTypeInfo.MovedStock(srcType)) continue;
             var tracked = l.Variant!.Item!.TrackLots;
             if (tracked && l.LotId is null)
@@ -207,8 +207,9 @@ public partial class TradeDocumentService(IAppDbContext db, ICurrentUser user, F
                 if (sign < 0) throw new DomainException($"Line {l.LineNo} ({l.Description}): choose the roll / lot.");
                 l.LotId = (await lots.CreateAsync(l.VariantId, l.NewLotNo, l.Shade, l.Qty, e.Date, e.DocNo, ct)).Id;
             }
-            var rate = e.Info.IsPurchase ? (l.CostRate > 0 ? l.CostRate : l.Variant.PurchasePrice) : l.Variant.PurchasePrice;
-            moves.Add(new StockMove(e.LocationId, l.VariantId, l.LotId, sign * l.Qty, rate, l.Id));
+            // Goods from or back to a supplier move at their own landed cost and change the average; the rest move at it.
+            var rate = e.Info.IsPurchase && l.CostRate > 0 ? l.CostRate : l.Variant.CurrentCost;
+            moves.Add(new StockMove(e.LocationId, l.VariantId, l.LotId, sign * l.Qty, rate, l.Id, SetsCost: e.Info.IsPurchase));
         }
         await db.SaveChangesAsync(ct);
         await stock.PostAsync(e.Type.ToString(), e.Id, e.DocNo!, e.Date, e.BranchId, moves, ct);

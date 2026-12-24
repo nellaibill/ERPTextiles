@@ -104,8 +104,17 @@ public class ItemVariant : AuditableEntity
     public decimal Mrp { get; set; }
     public decimal SalePrice { get; set; }
     public decimal WholesalePrice { get; set; }
+    /// <summary>The latest landed cost from a supplier (shown in the item master and used for reorders).</summary>
     public decimal PurchasePrice { get; set; }
+    /// <summary>
+    /// Weighted-average cost of the stock held, updated as goods come in from suppliers or as opening stock, and as they
+    /// go back to suppliers. Sales, stock value and profit use it. 0 until the first such entry (then PurchasePrice is used).
+    /// </summary>
+    public decimal AvgCost { get; set; }
     public bool IsActive { get; set; } = true;
+
+    /// <summary>The cost stock moves at: the average cost, or the purchase price before there is one.</summary>
+    public decimal CurrentCost => AvgCost > 0 ? AvgCost : PurchasePrice;
 
     public string DisplayName(string itemName) =>
         string.Join(" - ", new[] { itemName, Size, Color }.Where(s => !string.IsNullOrWhiteSpace(s)));

@@ -15,6 +15,12 @@ public class Company : AuditableEntity
     public string? Phone { get; set; }
     public string? Email { get; set; }
 
+    /// <summary>
+    /// Entries dated on or before this day can't be added or cancelled: the GST returns for it are filed.
+    /// The admin moves it forward each month. Empty = nothing locked (closed years are locked anyway).
+    /// </summary>
+    public DateOnly? BooksLockedUpTo { get; set; }
+
     // Settings
     public bool AllowNegativeStock { get; set; }
     public bool RoundOffTotals { get; set; } = true;

@@ -6,6 +6,13 @@ namespace TextileErp.Application.Reports;
 internal static class StockSql
 {
     public const string Variant = "i.name || COALESCE(' ' || NULLIF(concat_ws('/', v.size, v.color), ''), '')";
+    /// <summary>An item's cost today: its weighted-average cost, or its purchase price before it has one.</summary>
+    public const string Cost = "COALESCE(NULLIF(v.avg_cost, 0), v.purchase_price)";
+    /// <summary>
+    /// Stock value of a group of movements: each moved at its own cost, so the sum is the value at average cost
+    /// on that date. Nothing left means no value (drops rounding left in the last paisa).
+    /// </summary>
+    public const string Value = "CASE WHEN COALESCE(SUM(m.qty_in - m.qty_out), 0) <> 0 THEN SUM((m.qty_in - m.qty_out) * m.rate) ELSE 0 END";
     public static readonly ReportParam Location = new("locationId", "Location", "location");
     public static readonly ReportParam Category = new("categoryId", "Category", "category");
 }
@@ -15,7 +22,7 @@ public class StockSummaryReport(IAppDbContext db) : IReport
     public string Key => "stock-summary";
     public string Title => "Stock summary";
     public string Group => "Inventory";
-    public string Description => "Quantity and value of every item on a date (valued at the latest purchase cost).";
+    public string Description => "Quantity and value of every item on a date (valued at weighted-average cost).";
     public string Permission => Permissions.ReportsView;
     public IReadOnlyList<ReportParam> Params => [new("asOf", "As on", "date"), StockSql.Location, StockSql.Category, new("showZero", "Include zero stock", "bool")];
 
@@ -23,13 +30,15 @@ public class StockSummaryReport(IAppDbContext db) : IReport
     {
         var rows = await Sql.RowsAsync(db, $"""
             SELECT i.code, {StockSql.Variant} AS item, v.sku, c.name AS category, u.code AS uom,
-                   COALESCE(SUM(m.qty_in - m.qty_out), 0) AS qty, v.purchase_price AS rate,
-                   ROUND(COALESCE(SUM(m.qty_in - m.qty_out), 0) * v.purchase_price, 2) AS value, v.sale_price AS mrp,
+                   COALESCE(SUM(m.qty_in - m.qty_out), 0) AS qty,
+                   CASE WHEN COALESCE(SUM(m.qty_in - m.qty_out), 0) <> 0 THEN ROUND({StockSql.Value} / SUM(m.qty_in - m.qty_out), 2)
+                        ELSE ROUND({StockSql.Cost}, 2) END AS rate,
+                   ROUND({StockSql.Value}, 2) AS value, v.sale_price AS mrp,
                    ROUND(COALESCE(SUM(m.qty_in - m.qty_out), 0) * v.sale_price, 2) AS "saleValue"
             FROM item_variants v JOIN items i ON i.id = v.item_id JOIN categories c ON c.id = i.category_id JOIN uoms u ON u.id = i.uom_id
             LEFT JOIN stock_movements m ON m.variant_id = v.id AND m.date <= $1 AND ($2::bigint IS NULL OR m.location_id = $2)
             WHERE ($3::bigint IS NULL OR i.category_id = $3)
-            GROUP BY i.code, i.name, v.id, v.size, v.color, v.sku, c.name, u.code, v.purchase_price, v.sale_price
+            GROUP BY i.code, i.name, v.id, v.size, v.color, v.sku, c.name, u.code, v.avg_cost, v.purchase_price, v.sale_price
             HAVING $4 OR COALESCE(SUM(m.qty_in - m.qty_out), 0) <> 0
             ORDER BY c.name, i.name, v.sku
             """, ct, a.AsOf, a.Id("locationId"), a.Id("categoryId"), a.Flag("showZero"));
@@ -57,14 +66,14 @@ public class StockMovementReport(IAppDbContext db) : IReport
                    COALESCE(SUM(m.qty_in - m.qty_out) FILTER (WHERE m.date >= $1 AND m.doc_type IN ('GoodsReceipt', 'PurchaseInvoice', 'PurchaseReturn')), 0) AS purchased,
                    COALESCE(SUM(m.qty_out - m.qty_in) FILTER (WHERE m.date >= $1 AND m.doc_type IN ('SalesInvoice', 'DeliveryChallan', 'SalesReturn')), 0) AS sold,
                    COALESCE(SUM(m.qty_in - m.qty_out) FILTER (WHERE m.date >= $1 AND m.doc_type NOT IN ('GoodsReceipt', 'PurchaseInvoice', 'PurchaseReturn', 'SalesInvoice', 'DeliveryChallan', 'SalesReturn')), 0) AS other,
-                   COALESCE(SUM(m.qty_in - m.qty_out), 0) AS closing, v.purchase_price AS rate
+                   COALESCE(SUM(m.qty_in - m.qty_out), 0) AS closing, {StockSql.Value} AS "closingValue"
             FROM item_variants v JOIN items i ON i.id = v.item_id JOIN uoms u ON u.id = i.uom_id
             JOIN stock_movements m ON m.variant_id = v.id AND m.date <= $2 AND ($3::bigint IS NULL OR m.location_id = $3)
             WHERE ($4::bigint IS NULL OR i.category_id = $4)
-            GROUP BY i.name, v.id, v.size, v.color, v.sku, u.code, v.purchase_price
+            GROUP BY i.name, v.id, v.size, v.color, v.sku, u.code
             ORDER BY i.name, v.sku
             """, ct, a.From, a.To, a.Id("locationId"), a.Id("categoryId"));
-        foreach (var r in rows) r["value"] = Money.R2(r.Dec("closing") * r.Dec("rate"));
+        foreach (var r in rows) r["value"] = Money.R2(r.Dec("closingValue"));
         return new ReportResult(Title, ReportArgs.Period(a.From, a.To),
             [new("item", "Item"), new("sku", "SKU"), new("uom", "Unit"), new("opening", "Opening", ColType.Qty, true), new("purchased", "Purchased (net)", ColType.Qty, true),
              new("sold", "Sold (net)", ColType.Qty, true), new("other", "Transfers / adjustments", ColType.Qty, true), new("closing", "Closing", ColType.Qty, true),
@@ -145,10 +154,10 @@ public class StockAgingReport(IAppDbContext db) : IReport
     public async Task<ReportResult> RunAsync(ReportArgs a, CancellationToken ct)
     {
         var stock = await Sql.RowsAsync(db, $"""
-            SELECT v.id, {StockSql.Variant} AS item, v.sku, v.purchase_price AS rate, SUM(m.qty_in - m.qty_out) AS qty
+            SELECT v.id, {StockSql.Variant} AS item, v.sku, ROUND({StockSql.Cost}, 2) AS rate, SUM(m.qty_in - m.qty_out) AS qty
             FROM stock_movements m JOIN item_variants v ON v.id = m.variant_id JOIN items i ON i.id = v.item_id
             WHERE ($1::bigint IS NULL OR i.category_id = $1)
-            GROUP BY v.id, i.name, v.size, v.color, v.sku, v.purchase_price HAVING SUM(m.qty_in - m.qty_out) > 0 ORDER BY i.name, v.sku
+            GROUP BY v.id, i.name, v.size, v.color, v.sku, v.avg_cost, v.purchase_price HAVING SUM(m.qty_in - m.qty_out) > 0 ORDER BY i.name, v.sku
             """, ct, a.Id("categoryId"));
         // Receipts from outside (not transfers between locations), newest first, excluding cancelled documents.
         var receipts = (await Sql.RowsAsync(db, """

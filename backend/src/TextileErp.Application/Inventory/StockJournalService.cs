@@ -107,24 +107,28 @@ public class StockJournalService(IAppDbContext db, ICurrentUser user, FinancialY
         var moves = new List<StockMove>();
         foreach (var l in j.Lines)
         {
-            var rate = l.Rate > 0 ? l.Rate : l.Variant!.PurchasePrice;
+            // Opening stock, and stock found with a rate entered, come in at that rate and change the average cost.
+            // Everything else moves at the average cost.
+            var cost = l.Variant!.CurrentCost;
+            var rate = l.Rate > 0 ? l.Rate : cost;
             switch (j.Kind)
             {
                 case StockJournalKind.Opening:
                     if (l.LotId is null && await IsTrackedAsync(l.VariantId, ct))
                         l.LotId = (await lots.CreateAsync(l.VariantId, l.NewLotNo, l.Shade, l.Qty, j.Date, j.DocNo, ct)).Id;
-                    moves.Add(new StockMove(j.LocationId, l.VariantId, l.LotId, l.Qty, rate, l.Id));
+                    moves.Add(new StockMove(j.LocationId, l.VariantId, l.LotId, l.Qty, rate, l.Id, SetsCost: true));
                     break;
                 case StockJournalKind.Adjustment:
-                    moves.Add(new StockMove(j.LocationId, l.VariantId, l.LotId, l.Qty, rate, l.Id));
+                    var found = l.Qty > 0 && l.Rate > 0;
+                    moves.Add(new StockMove(j.LocationId, l.VariantId, l.LotId, l.Qty, found ? l.Rate : cost, l.Id, SetsCost: found));
                     break;
                 case StockJournalKind.Transfer:
-                    moves.Add(new StockMove(j.LocationId, l.VariantId, l.LotId, -l.Qty, rate, l.Id));
-                    moves.Add(new StockMove(j.ToLocationId!.Value, l.VariantId, l.LotId, l.Qty, rate, l.Id));
+                    moves.Add(new StockMove(j.LocationId, l.VariantId, l.LotId, -l.Qty, cost, l.Id));
+                    moves.Add(new StockMove(j.ToLocationId!.Value, l.VariantId, l.LotId, l.Qty, cost, l.Id));
                     break;
                 case StockJournalKind.StockCount:
                     l.SystemQty = await query.AvailableAsync(l.VariantId, j.LocationId, l.LotId, ct);
-                    moves.Add(new StockMove(j.LocationId, l.VariantId, l.LotId, l.Qty - l.SystemQty.Value, rate, l.Id));
+                    moves.Add(new StockMove(j.LocationId, l.VariantId, l.LotId, l.Qty - l.SystemQty.Value, cost, l.Id));
                     break;
             }
         }

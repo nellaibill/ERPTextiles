@@ -14,7 +14,7 @@ internal static class TradeParams
     public const string SalesSign = "CASE WHEN d.type = 'SalesReturn' THEN -1 ELSE 1 END";
     public const string PurchaseSign = "CASE WHEN d.type = 'PurchaseReturn' THEN -1 ELSE 1 END";
     /// <summary>Cost of a sold line: recorded at posting; older lines fall back to today's purchase price.</summary>
-    public const string LineCost = "COALESCE(NULLIF(l.cost_rate, 0), v.purchase_price)";
+    public const string LineCost = "COALESCE(NULLIF(l.cost_rate, 0), NULLIF(v.avg_cost, 0), v.purchase_price)";
 }
 
 public class SalesRegisterReport(IAppDbContext db) : IReport

@@ -43,7 +43,7 @@ public partial class DataSeeder
         db.Set<StockJournal>().Add(journal);
         await db.SaveChangesAsync(ct);
         await stock.PostAsync("StockOpening", journal.Id, journal.DocNo!, date, journal.BranchId,
-            journal.Lines.Select(l => new StockMove(showroom.Id, l.VariantId, l.LotId, l.Qty, l.Rate, l.Id)).ToList(), ct);
+            journal.Lines.Select(l => new StockMove(showroom.Id, l.VariantId, l.LotId, l.Qty, l.Rate, l.Id, SetsCost: true)).ToList(), ct);
         await tx.CommitAsync(ct);
     }
 }

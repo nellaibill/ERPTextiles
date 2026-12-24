@@ -58,7 +58,7 @@ export function StockPage() {
             title: 'Stock', dataIndex: 'quantity', align: 'right',
             render: (q: number, r) => <span style={{ color: q < 0 ? '#cf1322' : r.reorderLevel > 0 && q <= r.reorderLevel ? '#d46b08' : undefined }}>{qty(q)} {r.uom}</span>,
           },
-          { title: 'Cost', dataIndex: 'cost', align: 'right', render: money },
+          { title: 'Avg cost', dataIndex: 'cost', align: 'right', render: money },
           { title: 'Value', dataIndex: 'value', align: 'right', render: money },
           { title: 'Sale price', dataIndex: 'salePrice', align: 'right', render: money },
         ]}

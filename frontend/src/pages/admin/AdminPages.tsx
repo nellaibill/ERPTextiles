@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { App, Button, Card, Checkbox, Col, Form, Input, InputNumber, Modal, Row, Space, Switch, Table, Tag, Typography } from 'antd'
+import { App, Button, Card, Checkbox, Col, DatePicker, Form, Input, InputNumber, Modal, Row, Space, Switch, Table, Tag, Typography } from 'antd'
+import dayjs, { type Dayjs } from 'dayjs'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type Paged } from '../../api/client'
 import { P, useCan } from '../../auth/store'
@@ -169,7 +170,81 @@ export function NumberSeriesPage() {
 
 type Fy = { id: number; code: string; startDate: string; endDate: string; isClosed: boolean }
 
+/** Lock the months whose GST returns are filed, so their figures stay as filed. */
+function BooksLockCard() {
+  const { message, modal } = App.useApp()
+  const can = useCan()
+  const qc = useQueryClient()
+  const { data } = useQuery({ queryKey: ['books-lock'], queryFn: () => api.get<{ lockedUpTo?: string | null }>('/admin/books-lock') })
+  const [pick, setPick] = useState<Dayjs | null>(null)
+  const locked = data?.lockedUpTo ? dayjs(data.lockedUpTo) : null
+  const lastMonthEnd = dayjs().subtract(1, 'month').endOf('month').startOf('day')
+  const save = async (upTo: Dayjs | null) => {
+    try {
+      await api.put('/admin/books-lock', { lockedUpTo: upTo ? upTo.format('YYYY-MM-DD') : null })
+      qc.invalidateQueries({ queryKey: ['books-lock'] })
+      setPick(null)
+      message.success(upTo ? `Entries up to ${upTo.format('DD-MM-YYYY')} are locked` : 'The lock is removed')
+    } catch (e) {
+      message.error(errorText(e))
+    }
+  }
+  return (
+    <Card title="Lock filed months" style={{ marginBottom: 16 }}>
+      <Typography.Paragraph type="secondary">
+        After filing GSTR-1 and GSTR-3B for a month, lock it. No bill, return, payment, receipt or stock entry dated on or before the lock
+        can then be added or cancelled, so the figures stay as filed.
+      </Typography.Paragraph>
+      <Space wrap>
+        <Typography.Text strong>{locked ? `Locked up to ${locked.format('DD-MM-YYYY')}` : 'Nothing is locked'}</Typography.Text>
+        {can(P.AdminSettings) && (
+          <>
+            <Button type="primary" disabled={!!locked && !locked.isBefore(lastMonthEnd, 'day')} onClick={() => save(lastMonthEnd)}>
+              Lock up to {lastMonthEnd.format('DD MMM YYYY')}
+            </Button>
+            <DatePicker
+              format="DD-MM-YYYY"
+              placeholder="Another day"
+              value={pick}
+              onChange={setPick}
+              disabledDate={(d) => d.isAfter(dayjs(), 'day')}
+            />
+            <Button disabled={!pick} onClick={() => pick && save(pick)}>
+              Lock up to that day
+            </Button>
+            {locked && (
+              <Button
+                danger
+                onClick={() =>
+                  modal.confirm({
+                    title: 'Remove the lock?',
+                    content: 'Entries in filed months could be changed again. Do this only to correct a return.',
+                    okText: 'Remove the lock',
+                    okButtonProps: { danger: true },
+                    onOk: () => save(null),
+                  })
+                }
+              >
+                Remove the lock
+              </Button>
+            )}
+          </>
+        )}
+      </Space>
+    </Card>
+  )
+}
+
 export function FinancialYearsPage() {
+  return (
+    <>
+      <BooksLockCard />
+      <YearsCard />
+    </>
+  )
+}
+
+function YearsCard() {
   const { message } = App.useApp()
   const can = useCan()
   const qc = useQueryClient()

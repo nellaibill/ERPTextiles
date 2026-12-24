@@ -1,11 +1,12 @@
 using Microsoft.EntityFrameworkCore;
+using TextileErp.Application.Reports;
 using TextileErp.Domain;
 
 namespace TextileErp.Application.Accounts;
 
 /// <summary>
 /// Figures the financial statements are built from. Amounts are "debit-positive": a credit balance is negative.
-/// Stock is valued at each item's latest purchase cost (periodic inventory, as in Tally); stock entered through
+/// Stock is valued at weighted-average cost, each movement at the cost it moved at (periodic inventory, as in Tally); stock entered through
 /// opening-stock journals counts as opening stock whatever its date.
 /// </summary>
 public class BooksService(IAppDbContext db)
@@ -51,21 +52,25 @@ public class BooksService(IAppDbContext db)
         return map;
     }
 
-    /// <summary>Value of stock moved before <paramref name="before"/>, plus opening-stock entries dated up to <paramref name="openingUpTo"/>.</summary>
+    /// <summary>
+    /// Value of stock moved before <paramref name="before"/>, plus opening-stock entries dated up to <paramref name="openingUpTo"/>.
+    /// Each movement carries the cost it moved at (weighted average), so a past date keeps its value when prices change later.
+    /// </summary>
     public async Task<decimal> StockValueAsync(DateOnly before, DateOnly openingUpTo, CancellationToken ct) =>
         (await db.QueryAsync(
-            """
-            SELECT COALESCE(SUM((m.qty_in - m.qty_out) * v.purchase_price), 0)
-            FROM stock_movements m JOIN item_variants v ON v.id = m.variant_id
-            WHERE m.date < $1 OR (m.doc_type = 'StockOpening' AND m.date <= $2)
+            $"""
+            SELECT COALESCE(SUM(value), 0) FROM (
+                SELECT {StockSql.Value} AS value FROM stock_movements m
+                WHERE m.date < $1 OR (m.doc_type = 'StockOpening' AND m.date <= $2)
+                GROUP BY m.variant_id) s
             """, r => Money.R2(r.GetDecimal(0)), ct, before, openingUpTo))[0];
 
     /// <summary>Stock that came in through opening-stock journals (part of the opening position).</summary>
     public async Task<decimal> InitialStockAsync(DateOnly upTo, CancellationToken ct) =>
         (await db.QueryAsync(
             """
-            SELECT COALESCE(SUM((m.qty_in - m.qty_out) * v.purchase_price), 0)
-            FROM stock_movements m JOIN item_variants v ON v.id = m.variant_id
+            SELECT COALESCE(SUM((m.qty_in - m.qty_out) * m.rate), 0)
+            FROM stock_movements m
             WHERE m.doc_type = 'StockOpening' AND m.date <= $1
             """, r => Money.R2(r.GetDecimal(0)), ct, upTo))[0];
 

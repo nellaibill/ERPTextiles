@@ -43,6 +43,17 @@ public class SetupController(IAppDbContext db, ICurrentUser user, FinancialYearS
         return NoContent();
     }
 
+    [HttpGet("books-lock")]
+    public async Task<BooksLock> BooksLock(CancellationToken ct) => new(await years.LockedUpToAsync(ct));
+
+    [HttpPut("books-lock")]
+    public async Task<IActionResult> SetBooksLock(BooksLock dto, CancellationToken ct)
+    {
+        user.Require(Permissions.AdminSettings);
+        await years.SetLockAsync(dto.LockedUpTo, ct);
+        return NoContent();
+    }
+
     [HttpGet("number-series")]
     public Task<List<NumberSeriesDto>> Series(CancellationToken ct)
     {

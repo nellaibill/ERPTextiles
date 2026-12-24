@@ -215,6 +215,7 @@ public partial class AppDbContext
         });
         b.Entity<ItemVariant>(e =>
         {
+            e.Property(x => x.AvgCost).HasPrecision(18, 4);
             e.HasIndex(x => x.Sku).IsUnique();
             e.HasIndex(x => x.Barcode).IsUnique();
         });

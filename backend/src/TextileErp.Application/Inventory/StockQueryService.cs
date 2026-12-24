@@ -45,7 +45,8 @@ public class StockQueryService(IAppDbContext db, ICurrentUser user)
                 x.v.Item.Name + (x.v.Size != null ? " - " + x.v.Size : "") + (x.v.Color != null ? " - " + x.v.Color : ""),
                 x.v.Sku, x.v.Barcode, x.v.Item.Category!.Name, x.v.Item.Uom!.Code, x.l.Id, x.l.Name,
                 x.b.LotId, x.lot != null ? x.lot.LotNo : null, x.lot != null ? x.lot.Shade : null, x.lot != null ? x.lot.Barcode : null,
-                x.b.Quantity, x.v.PurchasePrice, x.b.Quantity * x.v.PurchasePrice, x.v.SalePrice, x.v.Item.ReorderLevel))
+                x.b.Quantity, x.v.AvgCost > 0 ? x.v.AvgCost : x.v.PurchasePrice,
+                x.b.Quantity * (x.v.AvgCost > 0 ? x.v.AvgCost : x.v.PurchasePrice), x.v.SalePrice, x.v.Item.ReorderLevel))
             .ToListAsync(ct);
         return new PagedResult<StockRow>(items, total, page, size);
     }

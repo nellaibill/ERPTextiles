@@ -373,6 +373,10 @@ namespace TextileErp.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("bill_show_salesman");
 
+                    b.Property<DateOnly?>("BooksLockedUpTo")
+                        .HasColumnType("date")
+                        .HasColumnName("books_locked_up_to");
+
                     b.Property<string>("City")
                         .HasColumnType("text")
                         .HasColumnName("city");
@@ -821,6 +825,11 @@ namespace TextileErp.Infrastructure.Persistence.Migrations
                         .HasColumnName("id");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<decimal>("AvgCost")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("avg_cost");
 
                     b.Property<string>("Barcode")
                         .IsRequired()
@@ -2267,6 +2276,10 @@ namespace TextileErp.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)")
                         .HasColumnName("rate");
+
+                    b.Property<bool>("SetsCost")
+                        .HasColumnType("boolean")
+                        .HasColumnName("sets_cost");
 
                     b.Property<long>("VariantId")
                         .HasColumnType("bigint")

@@ -197,7 +197,8 @@ public class BillingExtrasTests(ApiFixture api)
         Assert.Equal(2, rows.Count);
         // Lowest margin first: the bill sold near cost leads.
         Assert.Equal(cheap.DocNo, rows[0].GetProperty("docNo").GetString());
-        Assert.Equal(-100m, rows[0].GetProperty("profit").GetDecimal());   // 900 sold, 2 × 500 cost (the new purchase price)
+        // 900 sold, 2 × 411.11 cost: the average of the 40 left at 400 and the 5 bought at 500, not the new price alone.
+        Assert.Equal(77.78m, rows[0].GetProperty("profit").GetDecimal());
         Assert.Equal(2000m, rows[1].GetProperty("profit").GetDecimal());
         Assert.Equal(si.Id, rows[1].GetProperty("_doc").GetProperty("id").GetInt64());
     }

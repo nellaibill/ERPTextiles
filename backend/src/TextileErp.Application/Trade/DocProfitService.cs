@@ -28,7 +28,7 @@ public class DocProfitService(IAppDbContext db)
             }
         }
         var ids = dto.Lines.Select(l => l.VariantId).Distinct().ToList();
-        var prices = await db.Set<ItemVariant>().AsNoTracking().Where(v => ids.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.PurchasePrice, ct);
+        var prices = await db.Set<ItemVariant>().AsNoTracking().Where(v => ids.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.AvgCost > 0 ? v.AvgCost : v.PurchasePrice, ct);
         var lines = dto.Lines.Select((l, i) =>
         {
             var rate = posted && recorded.TryGetValue(l.Id, out var r) ? r : prices.GetValueOrDefault(l.VariantId);
