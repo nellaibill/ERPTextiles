@@ -420,6 +420,24 @@ namespace TextileErp.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("logo_data_url");
 
+                    b.Property<bool>("LoyaltyEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("loyalty_enabled");
+
+                    b.Property<int>("LoyaltyMinRedeem")
+                        .HasColumnType("integer")
+                        .HasColumnName("loyalty_min_redeem");
+
+                    b.Property<decimal>("LoyaltyPointValue")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("numeric(9,2)")
+                        .HasColumnName("loyalty_point_value");
+
+                    b.Property<decimal>("LoyaltyPointsPer100")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("numeric(9,2)")
+                        .HasColumnName("loyalty_points_per100");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text")
@@ -1193,6 +1211,86 @@ namespace TextileErp.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_lots_variant_id_lot_no");
 
                     b.ToTable("lots", (string)null);
+                });
+
+            modelBuilder.Entity("TextileErp.Domain.LoyaltyEntry", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("BranchId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("branch_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long?>("CreatedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<string>("DocNo")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("doc_no");
+
+                    b.Property<long>("DocumentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("document_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("kind");
+
+                    b.Property<long?>("PartyId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("party_id");
+
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("phone");
+
+                    b.Property<int>("Points")
+                        .HasColumnType("integer")
+                        .HasColumnName("points");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long?>("UpdatedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("updated_by");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_loyalty_entries");
+
+                    b.HasIndex("DocumentId")
+                        .HasDatabaseName("ix_loyalty_entries_document_id");
+
+                    b.HasIndex("Phone")
+                        .HasDatabaseName("ix_loyalty_entries_phone");
+
+                    b.ToTable("loyalty_entries", (string)null);
                 });
 
             modelBuilder.Entity("TextileErp.Domain.NumberSeries", b =>
@@ -3127,6 +3225,16 @@ namespace TextileErp.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_lots_item_variants_variant_id");
 
                     b.Navigation("Variant");
+                });
+
+            modelBuilder.Entity("TextileErp.Domain.LoyaltyEntry", b =>
+                {
+                    b.HasOne("TextileErp.Domain.TradeDocument", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_loyalty_entries_trade_document_document_id");
                 });
 
             modelBuilder.Entity("TextileErp.Domain.NumberSeries", b =>

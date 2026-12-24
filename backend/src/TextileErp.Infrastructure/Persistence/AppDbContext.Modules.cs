@@ -31,6 +31,14 @@ public partial class AppDbContext
             e.HasMany(x => x.Movements).WithOne().HasForeignKey(x => x.PosShiftId).OnDelete(DeleteBehavior.Cascade);
         });
         b.Entity<PosCashMovement>(e => e.HasOne<LedgerAccount>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict));
+        b.Entity<LoyaltyEntry>(e =>
+        {
+            e.Property(x => x.Phone).HasMaxLength(10);
+            e.Property(x => x.DocNo).HasMaxLength(30);
+            e.HasIndex(x => x.Phone);
+            e.HasIndex(x => x.DocumentId);
+            e.HasOne<TradeDocument>().WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Restrict);
+        });
         b.Entity<CreditVoucher>(e =>
         {
             e.HasIndex(x => x.Code).IsUnique();

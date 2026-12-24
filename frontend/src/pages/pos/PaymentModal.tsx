@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Alert, App, Button, Divider, Flex, Input, InputNumber, Modal, Select, Space, Typography } from 'antd'
-import { DeleteOutlined, PlusOutlined } from '@ant-design/icons'
+import { DeleteOutlined, GiftOutlined, PlusOutlined } from '@ant-design/icons'
+import { useQuery } from '@tanstack/react-query'
 import { api } from '../../api/client'
 import { errorText } from '../../components/forms'
 import { money, round2 } from '../../lib/format'
@@ -9,10 +10,14 @@ import { paymentModes, type Payment, type PaymentMode } from '../docs/docMeta'
 type Row = Payment & { key: number; voucherBalance?: number }
 let k = 0
 
+type Loyalty = { enabled: boolean; phone?: string; balance: number; pointValue: number; minRedeem: number; worth: number; canUse: boolean }
+
 /** Split payment: cash (with change), UPI, card, credit voucher or on account. */
-export function PaymentModal({ open, net, refund, allowCredit, onCancel, onConfirm, busy }: {
+export function PaymentModal({ open, net, refund, allowCredit, onCancel, onConfirm, busy, phone }: {
   open: boolean
   net: number
+  /** The customer's mobile number: their loyalty points can pay part of the bill. */
+  phone?: string
   /** Returns pay money back: no tendered cash, and a voucher is issued rather than redeemed. */
   refund?: boolean
   allowCredit: boolean
@@ -31,12 +36,27 @@ export function PaymentModal({ open, net, refund, allowCredit, onCancel, onConfi
     }
   }, [open, net, refund])
 
+  const loyalty = useQuery({
+    queryKey: ['pos-loyalty', phone], enabled: open && !refund && !!phone && phone.replace(/\D/g, '').length >= 10,
+    queryFn: () => api.get<Loyalty>('/pos/loyalty', { phone }),
+  }).data
+  // Points pay in whole points, up to what the customer has and what the bill still needs.
+  const pointsRow = rows.find((r) => r.mode === 'Points')
+  const usePoints = () => {
+    if (!loyalty) return
+    const others = rows.filter((r) => r.mode !== 'Points')
+    const value = round2(Math.floor(Math.min(loyalty.worth, net) / loyalty.pointValue) * loyalty.pointValue)
+    const rest = round2(net - value)
+    setRows([{ key: ++k, mode: 'Points', amount: value }, ...(rest > 0 ? [{ ...(others[0] ?? { key: ++k, mode: 'Cash' as PaymentMode }), amount: rest }] : [])])
+  }
+  const pointsTooMany = !!pointsRow && !!loyalty && pointsRow.amount > loyalty.worth + 0.001
+
   const paid = round2(rows.reduce((s, r) => s + (r.amount || 0), 0))
   const balance = round2(net - paid)
   const cash = rows.filter((r) => r.mode === 'Cash').reduce((s, r) => s + (r.amount || 0), 0)
   const change = tendered && tendered > cash ? round2(tendered - cash) : 0
   const voucherMissing = !refund && rows.some((r) => r.mode === 'CreditVoucher' && r.voucherBalance === undefined)
-  const ok = balance === 0 && !voucherMissing && rows.every((r) => r.amount > 0) && (!tendered || tendered >= cash)
+  const ok = balance === 0 && !voucherMissing && !pointsTooMany && rows.every((r) => r.amount > 0) && (!tendered || tendered >= cash)
 
   const setRow = (key: number, patch: Partial<Row>) => setRows(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)))
   const all = (mode: PaymentMode) => setRows([{ key: ++k, mode, amount: net }])
@@ -53,7 +73,8 @@ export function PaymentModal({ open, net, refund, allowCredit, onCancel, onConfi
     }
   }
 
-  const modes = paymentModes.filter((m) => (m.value !== 'Credit' || allowCredit) && (!refund || m.value !== 'Credit'))
+  const modes = paymentModes.filter((m) => (m.value !== 'Credit' || allowCredit) && (!refund || m.value !== 'Credit')
+    && (m.value !== 'Points' || (!refund && !!loyalty?.canUse)))
 
   return (
     <Modal
@@ -81,6 +102,16 @@ export function PaymentModal({ open, net, refund, allowCredit, onCancel, onConfi
             <Button onClick={() => all('Card')}>All card</Button>
           </Space>
         )}
+        {loyalty?.enabled && loyalty.phone && (
+          <Alert style={{ marginTop: 8 }} type={loyalty.canUse ? 'success' : 'info'} showIcon icon={<GiftOutlined />}
+            title={<Flex justify="space-between" align="center" gap={8}>
+              <span>
+                {loyalty.balance} loyalty points{loyalty.balance > 0 ? ` (worth ₹ ${money(loyalty.worth)})` : ''}
+                {!loyalty.canUse && loyalty.balance > 0 ? ` · can be used from ${loyalty.minRedeem}` : ''}
+              </span>
+              {loyalty.canUse && !pointsRow && <Button size="small" onClick={usePoints}>Use points</Button>}
+            </Flex>} />
+        )}
         <Divider style={{ margin: '12px 0' }} />
         {rows.map((r) => (
           <Flex key={r.key} gap={8} style={{ marginBottom: 8 }} align="center">
@@ -103,6 +134,7 @@ export function PaymentModal({ open, net, refund, allowCredit, onCancel, onConfi
             Add another payment ({money(balance)} left)
           </Button>
         )}
+        {pointsTooMany && <Alert style={{ marginTop: 8 }} type="error" title={`The customer's points are worth ₹ ${money(loyalty!.worth)}.`} />}
         {balance !== 0 && <Alert style={{ marginTop: 8 }} type="warning" title={balance > 0 ? `₹ ${money(balance)} still to collect` : `Payments exceed the bill by ₹ ${money(-balance)}`} />}
         {!refund && cash > 0 && (
           <Flex gap={12} align="center" style={{ marginTop: 12 }}>

@@ -153,6 +153,15 @@ export function Receipt({ doc, company, terminalName }: { doc: TradeDoc; company
           <div className="rc-small">Show this slip on your next purchase.</div>
         </div>
       )}
+      {doc.loyaltyBalance !== null && doc.loyaltyBalance !== undefined && (
+        <div className="rc-c" style={{ marginTop: 4 }}>
+          <div className="rc-b">Loyalty points</div>
+          <div>
+            {[doc.loyaltyEarned ? `Earned ${doc.loyaltyEarned}` : '', doc.loyaltyRedeemed ? `Used ${doc.loyaltyRedeemed}` : '', `Balance ${doc.loyaltyBalance}`]
+              .filter(Boolean).join(' · ')}
+          </div>
+        </div>
+      )}
       {company?.upiId && due > 0 && (
         <div className="rc-c" style={{ marginTop: 6 }}>
           <div className="rc-b">Scan to pay ₹ {money(due)}</div>

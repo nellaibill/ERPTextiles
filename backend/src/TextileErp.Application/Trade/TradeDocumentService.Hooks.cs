@@ -34,6 +34,7 @@ public partial class TradeDocumentService
     private async partial Task OnPostedAsync(TradeDocument e, CancellationToken ct)
     {
         if (e.Channel != SalesChannel.Counter) return;
+        await ApplyLoyaltyAsync(e, ct);
         foreach (var p in e.Payments.Where(p => p.Mode == PaymentMode.CreditVoucher))
         {
             if (e.Type == DocType.SalesInvoice)
@@ -64,6 +65,7 @@ public partial class TradeDocumentService
     private async partial Task OnCancellingAsync(TradeDocument e, CancellationToken ct)
     {
         if (e.Channel != SalesChannel.Counter) return;
+        await ReverseLoyaltyAsync(e, ct);
         foreach (var p in e.Payments.Where(p => p.Mode == PaymentMode.CreditVoucher))
         {
             var v = await FindVoucherAsync(p.Reference, ct);

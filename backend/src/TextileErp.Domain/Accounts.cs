@@ -77,6 +77,8 @@ public static class SystemAccounts
     /// <summary>Tax we deducted from suppliers, agents or the landlord; deposited by the 7th of the next month.</summary>
     public const string TdsPayable = "TDS_PAYABLE";
     public const string Depreciation = "DEPRECIATION";
+    /// <summary>Loyalty points customers used to pay: a selling expense. GST stays on the full bill.</summary>
+    public const string LoyaltyRedeemed = "LOYALTY_REDEEMED";
 }
 
 /// <summary>Income-tax sections a trader commonly deducts or suffers TDS under.</summary>

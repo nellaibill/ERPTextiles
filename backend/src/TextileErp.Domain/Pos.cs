@@ -50,6 +50,28 @@ public class PosCashMovement : Entity
 
 public enum CreditVoucherStatus { Active, Used, Cancelled }
 
+/// <summary>Earned on a bill; Redeemed to pay one; Refunded back on a return paid out in points; TakenBack on a return; Reversed on cancelling.</summary>
+public enum LoyaltyKind { Earned, Redeemed, Refunded, TakenBack, Reversed }
+
+/// <summary>
+/// One movement of a customer's loyalty points. Counters know their customers by mobile number, so points are kept
+/// by number; a customer's balance is the sum of their entries. Earned on counter bills, used as a payment mode,
+/// taken back on returns and reversed when a bill is cancelled.
+/// </summary>
+public class LoyaltyEntry : AuditableEntity
+{
+    /// <summary>10-digit mobile number.</summary>
+    public string Phone { get; set; } = "";
+    public long? PartyId { get; set; }
+    public long BranchId { get; set; }
+    public DateOnly Date { get; set; }
+    /// <summary>Plus for points earned, minus for points used or taken back.</summary>
+    public int Points { get; set; }
+    public LoyaltyKind Kind { get; set; }
+    public long DocumentId { get; set; }
+    public string? DocNo { get; set; }
+}
+
 /// <summary>Store credit issued on a counter return, redeemable against a later bill.</summary>
 public class CreditVoucher : AuditableEntity
 {

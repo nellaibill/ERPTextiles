@@ -167,6 +167,12 @@ export function DocumentPrint({ doc, company, size }: { doc: TradeDoc; company?:
           <div className="muted">Amount in words</div>
           <div style={{ fontWeight: 600 }}>{amountInWords(doc.netAmount)}</div>
           {o.inclusiveNote && doc.priceIncludesTax && <div className="muted">Prices include GST.</div>}
+          {doc.loyaltyBalance !== null && doc.loyaltyBalance !== undefined && (
+            <div>
+              Loyalty points: {[doc.loyaltyEarned ? `earned ${doc.loyaltyEarned}` : '', doc.loyaltyRedeemed ? `used ${doc.loyaltyRedeemed}` : '', `balance ${doc.loyaltyBalance}`]
+                .filter(Boolean).join(' · ')}
+            </div>
+          )}
           {doc.remarks && <div style={{ marginTop: 4 }}>Remarks: {doc.remarks}</div>}
           {!meta.purchase && company?.bankDetails && (
             <div style={{ marginTop: 6, whiteSpace: 'pre-line' }}><span className="muted">Bank details</span><br />{company.bankDetails}</div>

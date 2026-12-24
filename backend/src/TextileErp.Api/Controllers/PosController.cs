@@ -67,6 +67,13 @@ public class PosController(PosService pos, ICurrentUser user) : ApiController
         return pos.HeldAsync(terminalId, ct);
     }
 
+    [HttpGet("loyalty")]
+    public Task<LoyaltyStatusDto> Loyalty([FromQuery] string? phone, CancellationToken ct)
+    {
+        CanUseCounter();
+        return pos.LoyaltyAsync(phone, ct);
+    }
+
     [HttpGet("vouchers/lookup")]
     public Task<CreditVoucherDto> Voucher([FromQuery] string code, CancellationToken ct)
     {

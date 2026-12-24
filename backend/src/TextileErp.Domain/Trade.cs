@@ -8,7 +8,8 @@ public enum DocType
 
 public enum SalesChannel { Wholesale, Counter }
 
-public enum PaymentMode { Cash, Card, Upi, Bank, CreditVoucher, Credit }
+/// <summary>How a bill is paid. Points: the customer's loyalty points (counter bills only).</summary>
+public enum PaymentMode { Cash, Card, Upi, Bank, CreditVoucher, Credit, Points }
 
 /// <summary>How each document type behaves. One table drives purchase, sales and counter documents.</summary>
 public record DocTypeInfo(DocType Type, string Code, string Name, bool IsPurchase, int StockSign, bool PostsLedger, DocType[] Sources)

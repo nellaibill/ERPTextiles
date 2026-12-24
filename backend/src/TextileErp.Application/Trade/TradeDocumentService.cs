@@ -256,6 +256,7 @@ public partial class TradeDocumentService(IAppDbContext db, ICurrentUser user, F
         PaymentMode.Upi => SystemAccounts.Upi,
         PaymentMode.Bank => SystemAccounts.Bank,
         PaymentMode.CreditVoucher => SystemAccounts.CreditVouchers,
+        PaymentMode.Points => SystemAccounts.LoyaltyRedeemed,
         _ => SystemAccounts.Debtors,
     };
 
@@ -498,6 +499,7 @@ public partial class TradeDocumentService(IAppDbContext db, ICurrentUser user, F
         var salesmen = salesmanIds.Count == 0 ? []
             : await db.Set<Salesman>().AsNoTracking().Where(s => salesmanIds.Contains(s.Id))
                 .ToDictionaryAsync(s => s.Id, s => new { s.Code, s.Name }, ct);
+        var loyalty = await LoyaltyForDtoAsync(d, ct);
         var billedBy = d.CreatedBy is { } uid
             ? await db.Set<User>().AsNoTracking().Where(u => u.Id == uid).Select(u => u.FullName).FirstOrDefaultAsync(ct)
             : null;
@@ -519,6 +521,7 @@ public partial class TradeDocumentService(IAppDbContext db, ICurrentUser user, F
             }).ToList(),
             d.Payments.Select(p => new PaymentDto(p.Mode, p.Amount, p.Reference)).ToList(), d.Version, d.EwayBillNo, d.EwayBillDate,
             string.IsNullOrWhiteSpace(billedBy) ? null : billedBy,
-            d.SalesmanId is { } bsm ? salesmen.GetValueOrDefault(bsm)?.Name : null);
+            d.SalesmanId is { } bsm ? salesmen.GetValueOrDefault(bsm)?.Name : null,
+            loyalty?.Earned, loyalty?.Redeemed, loyalty?.Balance);
     }
 }

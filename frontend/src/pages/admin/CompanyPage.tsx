@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, App, Button, Card, Col, Divider, Form, Input, Radio, Row, Select, Switch } from 'antd'
+import { Alert, App, Button, Card, Col, Divider, Form, Input, InputNumber, Radio, Row, Select, Switch } from 'antd'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../api/client'
 import { P, useCan } from '../../auth/store'
@@ -16,6 +16,8 @@ export type Company = {
   tagline?: string | null; logoDataUrl?: string | null; upiId?: string | null; receiptWidthMm?: number
   billShowBiller?: boolean; billShowSalesman?: boolean; billShowItemCode?: boolean; billShowHsn?: boolean
   billShowLineTax?: boolean; billHsnSummary?: boolean; billShowInclusiveNote?: boolean; billCopyLabel?: string | null
+  // Loyalty points on counter bills
+  loyaltyEnabled?: boolean; loyaltyPointsPer100?: number; loyaltyPointValue?: number; loyaltyMinRedeem?: number
 }
 
 const billSwitches: { name: keyof Company; label: string; extra?: string }[] = [
@@ -109,6 +111,30 @@ export function CompanyPage() {
               <Form.Item name={s.name} label={s.label} valuePropName="checked" extra={s.extra}><Switch /></Form.Item>
             </Col>
           ))}
+        </Row>
+
+        <Divider titlePlacement="start">Loyalty points</Divider>
+        <Row gutter={16}>
+          <Col xs={24} md={6}>
+            <Form.Item name="loyaltyEnabled" label="Give loyalty points" valuePropName="checked" extra="On counter bills, kept by the customer's mobile number.">
+              <Switch />
+            </Form.Item>
+          </Col>
+          <Col xs={8} md={6}>
+            <Form.Item name="loyaltyPointsPer100" label="Points per ₹100" extra="On what is paid other than by points.">
+              <InputNumber min={0.01} max={100} step={0.5} style={{ width: '100%' }} />
+            </Form.Item>
+          </Col>
+          <Col xs={8} md={6}>
+            <Form.Item name="loyaltyPointValue" label="One point is worth" extra="When the customer pays with points.">
+              <InputNumber min={0.01} max={100} precision={2} prefix="₹" style={{ width: '100%' }} />
+            </Form.Item>
+          </Col>
+          <Col xs={8} md={6}>
+            <Form.Item name="loyaltyMinRedeem" label="Use from (points)" extra="Points a customer needs before using them.">
+              <InputNumber min={0} max={100000} precision={0} style={{ width: '100%' }} />
+            </Form.Item>
+          </Col>
         </Row>
         <Button type="primary" htmlType="submit" loading={saving}>Save settings</Button>
       </Form>

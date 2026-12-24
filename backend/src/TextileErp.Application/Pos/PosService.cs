@@ -51,6 +51,8 @@ public record ShiftReport(ShiftDto Shift, int Bills, int Returns, int CancelledB
 public record OpenShiftRequest(long TerminalId, decimal OpeningCash);
 public record CloseShiftRequest(decimal CountedCash, string? Notes);
 public record CashMovementRequest(decimal Amount, string Reason, long? AccountId = null);
+public record LoyaltyStatusDto(bool Enabled, string? Phone, int Balance, decimal PointValue, int MinRedeem, decimal Worth, bool CanUse);
+
 public record CreditVoucherDto(long Id, string Code, DateOnly IssuedOn, DateOnly? ExpiresOn, decimal Amount, decimal Balance,
     string? CustomerName, string? CustomerPhone, CreditVoucherStatus Status, string? SourceDocNo);
 
@@ -192,6 +194,16 @@ public class PosService(IAppDbContext db, ICurrentUser user, TradeDocumentServic
             .Select(d => new TradeListRow(d.Id, d.Type, d.Channel, d.DocNo, d.Date, d.PartyName, d.Reference, d.TaxableAmount, d.NetAmount,
                 d.Status, d.Lines.Count, d.DueDate))
             .ToListAsync(ct);
+
+    /// <summary>A customer's loyalty points, by mobile number, for the counter's payment screen.</summary>
+    public async Task<LoyaltyStatusDto> LoyaltyAsync(string? phone, CancellationToken ct)
+    {
+        var c = await db.Set<Company>().AsNoTracking().OrderBy(x => x.Id).FirstAsync(ct);
+        var number = TradeDocumentService.LoyaltyPhone(phone);
+        var balance = c.LoyaltyEnabled && number is not null ? await TradeDocumentService.LoyaltyBalanceAsync(db, number, ct) : 0;
+        return new LoyaltyStatusDto(c.LoyaltyEnabled, number, balance, c.LoyaltyPointValue, c.LoyaltyMinRedeem,
+            Math.Max(0, balance) * c.LoyaltyPointValue, c.LoyaltyEnabled && balance > 0 && balance >= c.LoyaltyMinRedeem);
+    }
 
     public async Task<CreditVoucherDto> VoucherAsync(string code, CancellationToken ct)
     {

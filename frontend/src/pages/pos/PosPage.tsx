@@ -320,7 +320,7 @@ function Billing({ terminal }: { terminal: Terminal }) {
         </Card>
       </Col>
 
-      <PaymentModal open={paying} net={bill.netAmount} allowCredit={!!bill.partyId} busy={busy} onCancel={() => setPaying(false)} onConfirm={checkout} />
+      <PaymentModal open={paying} net={bill.netAmount} allowCredit={!!bill.partyId} phone={bill.partyPhone} busy={busy} onCancel={() => setPaying(false)} onConfirm={checkout} />
       <FabricModal variant={fabric} locationId={terminal.locationId} onCancel={() => setFabric(undefined)}
         onOk={(v, q, lot) => { addLine(v, q, lot); setFabric(undefined) }} />
       <Drawer title="Held bills" open={heldOpen} onClose={() => setHeldOpen(false)} size={420}>

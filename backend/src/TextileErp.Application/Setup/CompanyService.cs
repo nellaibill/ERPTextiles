@@ -10,7 +10,8 @@ public record CompanyDto(string Name, string? LegalName, string? Gstin, string S
     string? ItemField3 = null, bool ShowItemFieldsOnBill = false,
     string? Tagline = null, string? LogoDataUrl = null, string? UpiId = null, int ReceiptWidthMm = 80,
     bool BillShowBiller = true, bool BillShowSalesman = true, bool BillShowItemCode = false, bool BillShowHsn = true,
-    bool BillShowLineTax = false, bool BillHsnSummary = true, bool BillShowInclusiveNote = true, string? BillCopyLabel = null);
+    bool BillShowLineTax = false, bool BillHsnSummary = true, bool BillShowInclusiveNote = true, string? BillCopyLabel = null,
+    bool LoyaltyEnabled = false, decimal LoyaltyPointsPer100 = 1, decimal LoyaltyPointValue = 1, int LoyaltyMinRedeem = 100);
 
 public class CompanyValidator : AbstractValidator<CompanyDto>
 {
@@ -25,6 +26,9 @@ public class CompanyValidator : AbstractValidator<CompanyDto>
         RuleFor(x => x.Tagline).MaximumLength(120);
         RuleFor(x => x.BillCopyLabel).MaximumLength(40);
         RuleFor(x => x.ReceiptWidthMm).Must(w => w is 80 or 58).WithMessage("Receipt width is 80 or 58 mm.");
+        RuleFor(x => x.LoyaltyPointsPer100).InclusiveBetween(0.01m, 100).When(x => x.LoyaltyEnabled).WithMessage("Points per ₹100 is between 0.01 and 100.");
+        RuleFor(x => x.LoyaltyPointValue).InclusiveBetween(0.01m, 100).When(x => x.LoyaltyEnabled).WithMessage("A point is worth between ₹0.01 and ₹100.");
+        RuleFor(x => x.LoyaltyMinRedeem).InclusiveBetween(0, 100_000);
         RuleFor(x => x.UpiId).Matches(@"^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9]{1,63}$").When(x => !string.IsNullOrWhiteSpace(x.UpiId))
             .WithMessage("Not a UPI ID: it looks like shopname@okaxis.");
         RuleFor(x => x.LogoDataUrl).Must(BillLogo.IsAllowed).When(x => !string.IsNullOrEmpty(x.LogoDataUrl))
@@ -50,7 +54,8 @@ public class CompanyService(IAppDbContext db, IValidator<CompanyDto> validator)
         return new CompanyDto(c.Name, c.LegalName, c.Gstin, c.StateCode, c.StateName, c.Address, c.City, c.Pincode, c.Phone, c.Email,
             c.AllowNegativeStock, c.RoundOffTotals, c.PosPriceIncludesTax, c.InvoiceFooter, c.BankDetails, c.ItemField1, c.ItemField2, c.ItemField3,
             c.ShowItemFieldsOnBill, c.Tagline, c.LogoDataUrl, c.UpiId, c.ReceiptWidthMm, c.BillShowBiller, c.BillShowSalesman,
-            c.BillShowItemCode, c.BillShowHsn, c.BillShowLineTax, c.BillHsnSummary, c.BillShowInclusiveNote, c.BillCopyLabel);
+            c.BillShowItemCode, c.BillShowHsn, c.BillShowLineTax, c.BillHsnSummary, c.BillShowInclusiveNote, c.BillCopyLabel,
+            c.LoyaltyEnabled, c.LoyaltyPointsPer100, c.LoyaltyPointValue, c.LoyaltyMinRedeem);
     }
 
     /// <summary>The company row, read without tracking. Used for settings during posting.</summary>
@@ -72,6 +77,9 @@ public class CompanyService(IAppDbContext db, IValidator<CompanyDto> validator)
             (Label(d.Tagline), string.IsNullOrEmpty(d.LogoDataUrl) ? null : d.LogoDataUrl, Label(d.UpiId), d.ReceiptWidthMm, Label(d.BillCopyLabel));
         (c.BillShowBiller, c.BillShowSalesman, c.BillShowItemCode, c.BillShowHsn, c.BillShowLineTax, c.BillHsnSummary, c.BillShowInclusiveNote) =
             (d.BillShowBiller, d.BillShowSalesman, d.BillShowItemCode, d.BillShowHsn, d.BillShowLineTax, d.BillHsnSummary, d.BillShowInclusiveNote);
+        c.LoyaltyEnabled = d.LoyaltyEnabled;
+        if (d.LoyaltyEnabled) (c.LoyaltyPointsPer100, c.LoyaltyPointValue) = (d.LoyaltyPointsPer100, d.LoyaltyPointValue);
+        c.LoyaltyMinRedeem = d.LoyaltyMinRedeem;
 
         // Branches without their own state/GSTIN follow the company.
         foreach (var b in await db.Set<Branch>().Where(b => b.StateCode == "" || b.Gstin == null).ToListAsync(ct))

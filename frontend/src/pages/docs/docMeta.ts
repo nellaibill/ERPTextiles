@@ -5,7 +5,7 @@ export type DocType =
   | 'PurchaseOrder' | 'GoodsReceipt' | 'PurchaseInvoice' | 'PurchaseReturn'
   | 'Quotation' | 'SalesOrder' | 'DeliveryChallan' | 'SalesInvoice' | 'SalesReturn'
 export type Channel = 'Wholesale' | 'Counter'
-export type PaymentMode = 'Cash' | 'Card' | 'Upi' | 'Bank' | 'CreditVoucher' | 'Credit'
+export type PaymentMode = 'Cash' | 'Card' | 'Upi' | 'Bank' | 'CreditVoucher' | 'Credit' | 'Points'
 
 export type TradeLine = {
   key: string
@@ -92,6 +92,10 @@ export type TradeDoc = {
   /** Who made the bill, and the bill's salesman (for printing). */
   billedBy?: string | null
   salesmanName?: string | null
+  /** Counter bills: loyalty points earned and used on this bill, and the customer's balance now. */
+  loyaltyEarned?: number | null
+  loyaltyRedeemed?: number | null
+  loyaltyBalance?: number | null
   lines: TradeLine[]
   payments: Payment[]
   version: number
@@ -144,6 +148,7 @@ export const paymentModes: { value: PaymentMode; label: string }[] = [
   { value: 'Bank', label: 'Bank transfer' },
   { value: 'CreditVoucher', label: 'Credit voucher' },
   { value: 'Credit', label: 'On account (credit)' },
+  { value: 'Points', label: 'Loyalty points' },
 ]
 
 /** Bills to customers may not carry a line worth ₹0 (the server refuses to post one). Purchases may: free goods. */

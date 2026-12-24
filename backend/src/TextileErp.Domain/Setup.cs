@@ -49,6 +49,15 @@ public class Company : AuditableEntity
     /// <summary>Printed under the title, e.g. "Customer Copy".</summary>
     public string? BillCopyLabel { get; set; }
 
+    // Loyalty points on counter bills (kept by the customer's mobile number).
+    public bool LoyaltyEnabled { get; set; }
+    /// <summary>Points earned for every ₹100 of a bill (paid other than by points).</summary>
+    public decimal LoyaltyPointsPer100 { get; set; } = 1;
+    /// <summary>What one point is worth in rupees when used to pay.</summary>
+    public decimal LoyaltyPointValue { get; set; } = 1;
+    /// <summary>Points a customer must have before they can use them.</summary>
+    public int LoyaltyMinRedeem { get; set; } = 100;
+
     public IEnumerable<(string Label, string Value)> ItemDetails(Item i) =>
         new[] { (ItemField1, i.Field1), (ItemField2, i.Field2), (ItemField3, i.Field3) }
             .Where(x => !string.IsNullOrWhiteSpace(x.Item1) && !string.IsNullOrWhiteSpace(x.Item2)).Select(x => (x.Item1!, x.Item2!));

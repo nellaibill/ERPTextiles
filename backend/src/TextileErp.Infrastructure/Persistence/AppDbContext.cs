@@ -12,7 +12,7 @@ public partial class AppDbContext(DbContextOptions<AppDbContext> options, ICurre
     : DbContext(options), IAppDbContext
 {
     /// <summary>Entities whose changes are not written to the audit log (too noisy or not useful).</summary>
-    private static readonly HashSet<string> NotAudited = ["RefreshToken", "AuditLog"];
+    private static readonly HashSet<string> NotAudited = ["RefreshToken", "AuditLog", "LoyaltyEntry"];
     private static readonly HashSet<string> IgnoredFields = ["CreatedAt", "CreatedBy", "UpdatedAt", "UpdatedBy", "Version", "LastLoginAt"];
 
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
@@ -55,6 +55,8 @@ public partial class AppDbContext(DbContextOptions<AppDbContext> options, ICurre
             e.Property(x => x.Tagline).HasMaxLength(120);
             e.Property(x => x.UpiId).HasMaxLength(60);
             e.Property(x => x.BillCopyLabel).HasMaxLength(40);
+            e.Property(x => x.LoyaltyPointsPer100).HasPrecision(9, 2);
+            e.Property(x => x.LoyaltyPointValue).HasPrecision(9, 2);
         });
         b.Entity<Branch>(e => e.HasIndex(x => x.Code).IsUnique());
         b.Entity<Location>(e =>
