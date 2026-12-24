@@ -91,6 +91,7 @@ public partial class AppDbContext
         b.Entity<LedgerAccount>(e =>
         {
             e.Ignore(x => x.IsCashOrBank);
+            e.Property(x => x.DepreciationRate).HasPrecision(5, 2);
             e.HasIndex(x => x.Code).IsUnique();
             e.HasIndex(x => x.Name).IsUnique();
         });
@@ -99,6 +100,7 @@ public partial class AppDbContext
             e.HasIndex(x => new { x.BranchId, x.Type, x.Date });
             e.HasIndex(x => x.DocNo).IsUnique();
             e.HasIndex(x => x.PartyId);
+            e.Property(x => x.TdsSection).HasMaxLength(10);
             e.HasOne(x => x.Party).WithMany().HasForeignKey(x => x.PartyId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<LedgerAccount>().WithMany().HasForeignKey(x => x.CashBankAccountId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(x => x.Lines).WithOne().HasForeignKey(x => x.VoucherId).OnDelete(DeleteBehavior.Cascade);

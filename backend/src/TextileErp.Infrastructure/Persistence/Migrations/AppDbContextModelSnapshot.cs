@@ -821,6 +821,11 @@ namespace TextileErp.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("created_by");
 
+                    b.Property<decimal?>("DepreciationRate")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("depreciation_rate");
+
                     b.Property<string>("Group")
                         .IsRequired()
                         .HasColumnType("text")
@@ -894,6 +899,10 @@ namespace TextileErp.Infrastructure.Persistence.Migrations
                     b.Property<long>("BranchId")
                         .HasColumnType("bigint")
                         .HasColumnName("branch_id");
+
+                    b.Property<DateOnly?>("ClearedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("cleared_on");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -2780,6 +2789,10 @@ namespace TextileErp.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("financial_year_id");
 
+                    b.Property<bool>("IsDepreciation")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_depreciation");
+
                     b.Property<string>("Mode")
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)")
@@ -2806,6 +2819,16 @@ namespace TextileErp.Infrastructure.Persistence.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)")
                         .HasColumnName("status");
+
+                    b.Property<decimal>("TdsAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("tds_amount");
+
+                    b.Property<string>("TdsSection")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("tds_section");
 
                     b.Property<string>("Type")
                         .IsRequired()

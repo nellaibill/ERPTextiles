@@ -9,7 +9,8 @@ namespace TextileErp.Application.Accounts;
 
 // ---------------------------------------------------------------- chart of accounts
 
-public record LedgerAccountDto(long Id, string Code, string Name, string Group, AccountType Type, decimal OpeningBalance, bool IsSystem, bool IsActive, uint Version) : IVersioned;
+public record LedgerAccountDto(long Id, string Code, string Name, string Group, AccountType Type, decimal OpeningBalance, bool IsSystem, bool IsActive, uint Version,
+    decimal? DepreciationRate = null) : IVersioned;
 
 public class LedgerAccountValidator : AbstractValidator<LedgerAccountDto>
 {
@@ -18,6 +19,7 @@ public class LedgerAccountValidator : AbstractValidator<LedgerAccountDto>
         RuleFor(x => x.Code).NotEmpty().MaximumLength(20).Matches("^[A-Za-z0-9_\\-]+$").WithMessage("Use letters, digits, - and _ only.");
         RuleFor(x => x.Name).NotEmpty().MaximumLength(100);
         RuleFor(x => x.Group).Must(g => AccountGroups.All.Any(a => a.Group == g)).WithMessage("Choose a group.");
+        RuleFor(x => x.DepreciationRate).InclusiveBetween(0, 100).When(x => x.DepreciationRate is not null);
     }
 }
 
@@ -25,17 +27,19 @@ public class LedgerAccountService(IAppDbContext db, IEnumerable<IValidator<Ledge
 {
     protected override string EntityName => "Account";
     protected override Expression<Func<LedgerAccount, LedgerAccountDto>> Projection => x =>
-        new LedgerAccountDto(x.Id, x.Code, x.Name, x.Group, x.Type, x.OpeningBalance, x.IsSystem, x.IsActive, x.Version);
+        new LedgerAccountDto(x.Id, x.Code, x.Name, x.Group, x.Type, x.OpeningBalance, x.IsSystem, x.IsActive, x.Version, x.DepreciationRate);
     protected override IQueryable<LedgerAccount> Search(IQueryable<LedgerAccount> q, string t) =>
         q.Where(x => EF.Functions.ILike(x.Name, $"%{t}%") || EF.Functions.ILike(x.Code, $"%{t}%") || EF.Functions.ILike(x.Group, $"%{t}%"));
     protected override IQueryable<LedgerAccount> Order(IQueryable<LedgerAccount> q) => q.OrderBy(x => x.Group).ThenBy(x => x.Name);
 
-    /// <summary>Type filter: "CashBank" (cash and bank accounts), "Expense", or an account group name.</summary>
+    /// <summary>Type filter: "CashBank" (cash and bank accounts), "Expense" (expenses and fixed assets), "Bank", or an account group name.</summary>
     protected override IQueryable<LedgerAccount> Filter(IQueryable<LedgerAccount> q, PageQuery p) => p.Type switch
     {
         null or "" => q,
         "CashBank" => q.Where(x => x.Group == AccountGroups.Cash || x.Group == AccountGroups.Bank),
-        "Expense" => q.Where(x => x.Type == AccountType.Expense && x.Code != SystemAccounts.Purchase && x.Code != SystemAccounts.PurchaseReturn),
+        "Expense" => q.Where(x => (x.Type == AccountType.Expense && x.Code != SystemAccounts.Purchase && x.Code != SystemAccounts.PurchaseReturn)
+                                  || x.Group == AccountGroups.FixedAssets),
+        "Bank" => q.Where(x => x.Group == AccountGroups.Bank),
         "NotParty" => q.Where(x => x.Code != SystemAccounts.Debtors && x.Code != SystemAccounts.Creditors),
         var g => q.Where(x => x.Group == g),
     };
@@ -55,6 +59,7 @@ public class LedgerAccountService(IAppDbContext db, IEnumerable<IValidator<Ledge
             throw new DomainException("Enter customer and supplier opening balances on each party instead.");
         (e.Code, e.Name, e.Group, e.Type, e.OpeningBalance, e.IsActive) =
             (code, name, d.Group, AccountGroups.All.First(a => a.Group == d.Group).Type, Money.R2(d.OpeningBalance), d.IsActive);
+        e.DepreciationRate = d.Group == AccountGroups.FixedAssets && d.DepreciationRate is { } r ? Math.Round(r, 2) : null;
     }
 
     protected override Task BeforeDeleteAsync(LedgerAccount e, CancellationToken ct) =>
@@ -67,7 +72,8 @@ public record VoucherLineDto(long AccountId, string? AccountName, long? PartyId,
 
 public record VoucherDto(long Id, VoucherType Type, string? DocNo, DateOnly Date, DocStatus Status, long? CashBankAccountId, string? CashBankName,
     long? PartyId, string? PartyName, long? AccountId, decimal Amount, PaymentMode? Mode, string? Reference, string? Narration,
-    List<VoucherLineDto> Lines, string? CancelReason, DateTime? PostedAt, uint Version) : IVersioned;
+    List<VoucherLineDto> Lines, string? CancelReason, DateTime? PostedAt, uint Version, decimal TdsAmount = 0, string? TdsSection = null,
+    string? PartyPan = null) : IVersioned;
 
 public record VoucherRow(long Id, VoucherType Type, string DocNo, DateOnly Date, string? Party, string? Account, decimal Amount, string? Reference,
     string? Narration, DocStatus Status);
@@ -111,10 +117,12 @@ public class VoucherService(IAppDbContext db, ICurrentUser user, FinancialYearSe
             v.PartyId, v.Party?.Name, v.PartyId is null ? counter?.AccountId : null, v.Amount, v.Mode, v.Reference, v.Narration,
             v.Lines.Select(l => new VoucherLineDto(l.AccountId, names.GetValueOrDefault(l.AccountId), l.PartyId,
                 l.PartyId is { } pid ? parties.GetValueOrDefault(pid) : null, l.Debit, l.Credit, l.Narration)).ToList(),
-            v.CancelReason, v.PostedAt, v.Version);
+            v.CancelReason, v.PostedAt, v.Version, v.TdsAmount, v.TdsSection, v.Party?.Pan);
     }
 
-    public async Task<VoucherDto> CreateAsync(VoucherDto d, CancellationToken ct)
+    public Task<VoucherDto> CreateAsync(VoucherDto d, CancellationToken ct) => CreateAsync(d, depreciation: false, ct);
+
+    internal async Task<VoucherDto> CreateAsync(VoucherDto d, bool depreciation, CancellationToken ct)
     {
         var fy = await years.ForDateAsync(d.Date, ct);
         var resolve = await ledger.AccountResolverAsync(ct);
@@ -134,6 +142,19 @@ public class VoucherService(IAppDbContext db, ICurrentUser user, FinancialYearSe
             p.IsCustomer && (!p.IsSupplier || receiving) ? resolve(SystemAccounts.Debtors) : resolve(SystemAccounts.Creditors);
 
         var amount = Money.R2(d.Amount);
+        var tds = Money.R2(d.TdsAmount);
+        if (tds < 0) throw new DomainException("TDS cannot be negative.");
+        if (tds > 0)
+        {
+            if (d.Type is not (VoucherType.Receipt or VoucherType.Payment or VoucherType.Expense))
+                throw new DomainException("TDS goes on a receipt, payment or expense voucher.");
+            if (d.Type is VoucherType.Receipt or VoucherType.Payment && party is null)
+                throw new DomainException("Choose the party: TDS is deducted on a payment to or from a party.");
+            if (!TdsSections.IsValid(d.TdsSection)) throw new DomainException("Choose the TDS section.");
+            // 20% is the highest rate a trader meets (a payee with no PAN): more is a typing slip.
+            if (d.Type != VoucherType.Expense && tds > (amount + tds) * 0.2m)
+                throw new DomainException("The TDS is more than 20% of the amount: enter the amount actually received or paid, and the TDS separately.");
+        }
         var lines = new List<VoucherLine>();
         void Add(long account, long? partyId, decimal debit, decimal credit, string? narration = null) =>
             lines.Add(new VoucherLine { LineNo = lines.Count + 1, AccountId = account, PartyId = partyId, Debit = Money.R2(debit), Credit = Money.R2(credit), Narration = narration });
@@ -155,8 +176,19 @@ public class VoucherService(IAppDbContext db, ICurrentUser user, FinancialYearSe
                     if (a.IsCashOrBank) throw new DomainException("Use a contra voucher to move money between cash and bank.");
                     other = a.Id;
                 }
-                if (receiving) { Add(cashBank.Value, null, amount, 0); Add(other, party?.Id, 0, amount); }
-                else { Add(other, party?.Id, amount, 0); Add(cashBank.Value, null, 0, amount); }
+                // With TDS the party is settled for the full amount: the cash moved plus the tax deducted from it.
+                if (receiving)
+                {
+                    Add(cashBank.Value, null, amount, 0);
+                    if (tds > 0) Add(resolve(SystemAccounts.TdsReceivable), null, tds, 0, $"TDS u/s {d.TdsSection} deducted by {party!.Name}");
+                    Add(other, party?.Id, 0, amount + tds);
+                }
+                else
+                {
+                    Add(other, party?.Id, amount + tds, 0);
+                    Add(cashBank.Value, null, 0, amount);
+                    if (tds > 0) Add(resolve(SystemAccounts.TdsPayable), null, 0, tds, $"TDS u/s {d.TdsSection} deducted from {party!.Name}");
+                }
                 break;
             }
             case VoucherType.Contra:
@@ -185,8 +217,11 @@ public class VoucherService(IAppDbContext db, ICurrentUser user, FinancialYearSe
                     if (a.IsCashOrBank) throw new DomainException("Use a contra voucher to move money between cash and bank.");
                     Add(a.Id, null, amt, 0, note);
                 }
-                amount = lines.Sum(l => l.Debit);
+                var total = lines.Sum(l => l.Debit);
+                if (tds > total * 0.2m) throw new DomainException("The TDS is more than 20% of the expense: check the figures.");
+                amount = total - tds;
                 Add(cashBank.Value, null, 0, amount);
+                if (tds > 0) Add(resolve(SystemAccounts.TdsPayable), null, 0, tds, $"TDS u/s {d.TdsSection}");
                 party = null;
                 break;
             }
@@ -224,7 +259,7 @@ public class VoucherService(IAppDbContext db, ICurrentUser user, FinancialYearSe
         {
             Type = d.Type, Date = d.Date, BranchId = user.BranchId, FinancialYearId = fy.Id, Status = DocStatus.Posted, CashBankAccountId = cashBank,
             PartyId = party?.Id, Amount = amount, Mode = d.Mode, Reference = d.Reference?.Trim(), Narration = d.Narration?.Trim(),
-            PostedAt = DateTime.UtcNow, Lines = lines,
+            PostedAt = DateTime.UtcNow, Lines = lines, TdsAmount = tds, TdsSection = tds > 0 ? d.TdsSection : null, IsDepreciation = depreciation,
             DocNo = await series.NextAsync(Voucher.CodeFor(d.Type), user.BranchId, fy, ct),
         };
         db.Set<Voucher>().Add(v);

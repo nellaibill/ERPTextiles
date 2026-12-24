@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
-  Alert, App, Button, Card, Col, DatePicker, Descriptions, Drawer, Dropdown, Flex, Form, Input, InputNumber, Modal, Radio, Row, Segmented,
+  Alert, App, Button, Card, Checkbox, Col, DatePicker, Descriptions, Drawer, Dropdown, Flex, Form, Input, InputNumber, Modal, Radio, Row, Segmented,
   Select, Space, Table, Typography,
 } from 'antd'
 import { DeleteOutlined, PlusOutlined, PrinterOutlined, StopOutlined } from '@ant-design/icons'
@@ -22,6 +22,7 @@ type Voucher = {
   id: number; type: VoucherType; docNo?: string; date: string; status: DocStatus; cashBankAccountId?: number | null; cashBankName?: string
   partyId?: number | null; partyName?: string; accountId?: number | null; amount: number; mode?: string | null; reference?: string; narration?: string
   lines: VoucherLine[]; cancelReason?: string; postedAt?: string; version: number
+  tdsAmount: number; tdsSection?: string | null; partyPan?: string | null
 }
 type VoucherRow = { id: number; type: VoucherType; docNo: string; date: string; party?: string; account?: string; amount: number; reference?: string; narration?: string; status: DocStatus }
 type Standing = { balance: number; creditLimit: number; overdue: number }
@@ -143,6 +144,12 @@ function VoucherView({ id }: { id: number }) {
         {v.cashBankName && <Descriptions.Item label={v.type === 'Contra' ? 'From' : 'Cash / bank'}>{v.cashBankName}</Descriptions.Item>}
         {v.mode && <Descriptions.Item label="Mode">{v.mode}</Descriptions.Item>}
         {v.reference && <Descriptions.Item label="Reference">{v.reference}</Descriptions.Item>}
+        {v.tdsAmount > 0 && (
+          <Descriptions.Item label="TDS">
+            ₹ {money(v.tdsAmount)} u/s {v.tdsSection} {v.type === 'Receipt' ? 'deducted by the customer' : 'deducted by us'}
+            {v.partyName && <> · PAN {v.partyPan ?? <Typography.Text type="warning">not entered</Typography.Text>}</>}
+          </Descriptions.Item>
+        )}
         {v.narration && <Descriptions.Item label="Narration" span={2}>{v.narration}</Descriptions.Item>}
         <Descriptions.Item label="Posted">{dateTime(v.postedAt)}</Descriptions.Item>
       </Descriptions>
@@ -206,6 +213,13 @@ function VoucherForm({ type, onClose }: { type: VoucherType; onClose: (id?: numb
   const [lines, setLines] = useState<FormLine[]>(() =>
     type === 'Journal' ? [{ key: lineKey++, side: 'account' }, { key: lineKey++, side: 'account' }] : [{ key: lineKey++ }])
   const partyId = Form.useWatch('partyId', form)
+  const tdsOn = Form.useWatch('tdsOn', form) as boolean | undefined
+  const tdsAmount = (Form.useWatch('tdsAmount', form) as number | undefined) ?? 0
+  const amount = (Form.useWatch('amount', form) as number | undefined) ?? 0
+  const { data: sections = [] } = useQuery({
+    queryKey: ['tds-sections'], queryFn: () => api.get<{ value: string; label: string }[]>('/accounts/tds-sections'), staleTime: Infinity,
+  })
+  const tdsAllowed = type === 'Expense' || ((type === 'Receipt' || type === 'Payment') && target === 'party')
 
   useEffect(() => {
     setStanding(undefined)
@@ -224,6 +238,7 @@ function VoucherForm({ type, onClose }: { type: VoucherType; onClose: (id?: numb
       partyId: (type === 'Receipt' || type === 'Payment') && target === 'party' ? v.partyId : null,
       accountId: type === 'Contra' || target === 'account' ? v.accountId ?? null : null,
       amount: v.amount ?? 0, mode: v.mode ?? null, reference: v.reference, narration: v.narration,
+      tdsAmount: tdsAllowed && v.tdsOn ? v.tdsAmount ?? 0 : 0, tdsSection: tdsAllowed && v.tdsOn ? v.tdsSection : null,
       lines: type === 'Expense' || type === 'Journal'
         ? lines.filter((l) => l.accountId || l.partyId).map((l) => ({
           accountId: l.side === 'party' ? 0 : l.accountId ?? 0, partyId: l.side === 'party' ? l.partyId : null,
@@ -293,7 +308,7 @@ function VoucherForm({ type, onClose }: { type: VoucherType; onClose: (id?: numb
 
         {type !== 'Expense' && type !== 'Journal' && (
           <Row gutter={12}>
-            <Col span={8}><Form.Item name="amount" label="Amount" rules={[{ required: true, message: 'Enter the amount' }]}><InputNumber min={0.01} precision={2} prefix="₹" style={{ width: '100%' }} /></Form.Item></Col>
+            <Col span={8}><Form.Item name="amount" label={tdsOn ? (receiving ? 'Amount received' : 'Amount paid') : 'Amount'} rules={[{ required: true, message: 'Enter the amount' }]}><InputNumber min={0.01} precision={2} prefix="₹" style={{ width: '100%' }} /></Form.Item></Col>
             <Col span={16}><Form.Item name="reference" label="Reference" extra="Cheque no., UTR, bill no."><Input maxLength={100} /></Form.Item></Col>
           </Row>
         )}
@@ -315,7 +330,7 @@ function VoucherForm({ type, onClose }: { type: VoucherType; onClose: (id?: numb
                   ),
                 }]
                 : [{
-                  title: 'Expense account', width: 260, render: (_: unknown, l: FormLine) => (
+                  title: 'Expense or asset account', width: 260, render: (_: unknown, l: FormLine) => (
                     <EntitySelect url="/accounts/ledgers" params={{ type: 'Expense' }} value={l.accountId} onChange={(v) => setLine(l.key, { accountId: v ?? undefined })} />
                   ),
                 }]),
@@ -348,6 +363,30 @@ function VoucherForm({ type, onClose }: { type: VoucherType; onClose: (id?: numb
           />
         )}
         {type === 'Expense' && <Form.Item name="reference" label="Reference" extra="Bill or receipt number"><Input maxLength={100} /></Form.Item>}
+        {tdsAllowed && (
+          <>
+            <Form.Item name="tdsOn" valuePropName="checked" style={{ marginBottom: tdsOn ? 8 : 16 }}>
+              <Checkbox>{receiving ? 'The customer deducted TDS (paid us less)' : 'TDS deducted by us (pay the party less)'}</Checkbox>
+            </Form.Item>
+            {tdsOn && (
+              <Row gutter={12}>
+                <Col span={8}>
+                  <Form.Item name="tdsAmount" label="TDS amount" rules={[{ required: true, message: 'Enter the TDS' }]}>
+                    <InputNumber min={0.01} precision={2} prefix="₹" style={{ width: '100%' }} />
+                  </Form.Item>
+                </Col>
+                <Col span={16}>
+                  <Form.Item name="tdsSection" label="Section" rules={[{ required: true, message: 'Choose the section' }]}
+                    extra={tdsAmount > 0 && (type === 'Expense'
+                      ? <>Expense ₹ {money(dr)} · paid ₹ {money(round2(dr - tdsAmount))} · {money(round2(tdsAmount / (dr || 1) * 100))}%</>
+                      : <>Party settled for ₹ {money(round2(amount + tdsAmount))} · TDS {money(round2(tdsAmount / ((amount + tdsAmount) || 1) * 100))}%{receiving ? ' · claim it against Form 26AS' : ' · deposit by the 7th of next month'}</>)}>
+                    <Select options={sections} placeholder="194Q, 194C, 194H…" />
+                  </Form.Item>
+                </Col>
+              </Row>
+            )}
+          </>
+        )}
         <Form.Item name="narration" label="Narration"><Input.TextArea rows={2} maxLength={500} /></Form.Item>
       </Form>
     </Modal>

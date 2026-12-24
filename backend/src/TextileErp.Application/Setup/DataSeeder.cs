@@ -52,6 +52,9 @@ public partial class DataSeeder(IAppDbContext db, IPasswordHasher<User> hasher, 
             (SystemAccounts.CreditVouchers, "Credit Vouchers Issued", AccountGroups.CurrentLiabilities),
             (SystemAccounts.Capital, "Capital Account", AccountGroups.Capital),
             (SystemAccounts.OpeningDifference, "Difference in Opening Balances", AccountGroups.Capital),
+            (SystemAccounts.TdsReceivable, "TDS Receivable", AccountGroups.CurrentAssets),
+            (SystemAccounts.TdsPayable, "TDS Payable", AccountGroups.Duties),
+            (SystemAccounts.Depreciation, "Depreciation", AccountGroups.IndirectExpenses),
             ("RENT", "Rent", AccountGroups.IndirectExpenses),
             ("SALARY", "Salaries & Wages", AccountGroups.IndirectExpenses),
             ("ELECTRICITY", "Electricity", AccountGroups.IndirectExpenses),
@@ -64,13 +67,19 @@ public partial class DataSeeder(IAppDbContext db, IPasswordHasher<User> hasher, 
         ];
         var types = AccountGroups.All.ToDictionary(x => x.Group, x => x.Type);
         var systemCodes = typeof(SystemAccounts).GetFields().Select(f => (string)f.GetValue(null)!).ToHashSet();
-        var existing = await db.Set<LedgerAccount>().Select(a => a.Code).ToListAsync(ct);
-        foreach (var (code, name, group) in chart.Where(c => !existing.Contains(c.Code)))
+        var existing = await db.Set<LedgerAccount>().Select(a => new { a.Code, a.Name }).ToListAsync(ct);
+        var names = existing.Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var (code, name, group) in chart.Where(c => existing.All(e => e.Code != c.Code)))
+        {
+            // An account added in a later version may meet one the user already made with the same name: keep theirs as it is.
+            var unique = names.Add(name) ? name : $"{name} (system)";
+            names.Add(unique);
             db.Set<LedgerAccount>().Add(new LedgerAccount
             {
-                Code = code, Name = name, Group = group, Type = types[group],
+                Code = code, Name = unique, Group = group, Type = types[group],
                 IsSystem = systemCodes.Contains(code),
             });
+        }
         await db.SaveChangesAsync(ct);
     }
 

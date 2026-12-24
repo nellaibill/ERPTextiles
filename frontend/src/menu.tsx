@@ -72,6 +72,8 @@ export const menu: MenuGroup[] = [
       { path: '/accounts/vouchers', label: 'Vouchers', perm: P.AccountsView },
       { path: '/accounts/ledger', label: 'Ledger statement', perm: P.AccountsView },
       { path: '/accounts/reminders', label: 'Payment reminders', perm: P.AccountsView },
+      { path: '/accounts/bank-reco', label: 'Bank reconciliation', perm: P.AccountsView },
+      { path: '/accounts/fixed-assets', label: 'Fixed assets', perm: P.AccountsView },
       { path: '/accounts/chart', label: 'Chart of accounts', perm: P.AccountsView },
     ],
   },

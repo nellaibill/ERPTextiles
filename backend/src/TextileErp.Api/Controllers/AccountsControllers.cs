@@ -59,6 +59,43 @@ public class AccountsController(VoucherService vouchers, TallyExportService tall
     }
 }
 
+/// <summary>Bank reconciliation, the fixed asset register and the year-end depreciation journal.</summary>
+[Route("api/v1/accounts")]
+public class BooksController(BankReconciliationService bank, FixedAssetService assets, ICurrentUser user) : ApiController
+{
+    [HttpGet("bank-reco")]
+    public Task<BankReco> BankReco([FromQuery] long accountId, [FromQuery] DateOnly? asOf, CancellationToken ct)
+    {
+        user.Require(Permissions.AccountsView);
+        return bank.GetAsync(accountId, asOf ?? DateOnly.FromDateTime(DateTime.Today), ct);
+    }
+
+    /// <summary>Marks entries as seen in the bank statement on a date (no date = not yet in the bank).</summary>
+    [HttpPost("bank-reco")]
+    public async Task<object> Clear(ClearEntriesRequest req, CancellationToken ct)
+    {
+        user.Require(Permissions.AccountsPost);
+        return new { updated = await bank.ClearAsync(req, ct) };
+    }
+
+    [HttpGet("fixed-assets")]
+    public Task<AssetRegister> Register([FromQuery] DateOnly? inYear, CancellationToken ct)
+    {
+        user.Require(Permissions.AccountsView);
+        return assets.RegisterAsync(inYear ?? DateOnly.FromDateTime(DateTime.Today), ct);
+    }
+
+    [HttpPost("fixed-assets/depreciation")]
+    public Task<VoucherDto> Depreciate(PostDepreciationRequest req, CancellationToken ct)
+    {
+        user.Require(Permissions.AccountsPost);
+        return assets.PostAsync(req, ct);
+    }
+
+    [HttpGet("tds-sections")]
+    public object TdsSections() => Domain.TdsSections.All.Select(x => new { value = x.Code, label = x.Label });
+}
+
 [Route("api/v1/reports")]
 public class ReportsController(ReportService reports) : ApiController
 {

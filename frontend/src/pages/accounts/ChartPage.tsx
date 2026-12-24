@@ -25,6 +25,7 @@ export const accountGroups: { group: string; type: string }[] = [
 
 export type LedgerAccount = {
   id: number; code: string; name: string; group: string; type: string; openingBalance: number; isSystem: boolean; isActive: boolean; version: number
+  depreciationRate?: number | null
 }
 
 const typeColor: Record<string, string> = { Asset: 'blue', Liability: 'orange', Equity: 'purple', Income: 'green', Expense: 'red' }
@@ -68,6 +69,10 @@ export function ChartPage() {
         { name: 'openingAmount', label: 'Opening balance', type: 'money', span: 6, extra: 'As on the day you start using the app' },
         { name: 'openingSide', label: 'Dr / Cr', type: 'select', required: true, options: [{ value: 'Dr', label: 'Debit (asset / expense)' }, { value: 'Cr', label: 'Credit (liability / income)' }], span: 6 },
         { name: 'isActive', label: 'Active', type: 'switch', span: 6 },
+        {
+          name: 'depreciationRate', label: 'Depreciation % a year', type: 'number', min: 0, precision: 2, span: 18,
+          extra: 'Fixed Assets group only (written-down value): furniture 10, plant & machinery 15, vehicles 15, computers 40. Leave empty for land.',
+        },
       ]}
     />
   )

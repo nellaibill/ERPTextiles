@@ -13,6 +13,8 @@ public class LedgerAccount : AuditableEntity
     public decimal OpeningBalance { get; set; }
     public bool IsSystem { get; set; }
     public bool IsActive { get; set; } = true;
+    /// <summary>Fixed assets only: yearly depreciation, % of written-down value (income-tax WDV method).</summary>
+    public decimal? DepreciationRate { get; set; }
 
     public bool IsCashOrBank => Group is AccountGroups.Cash or AccountGroups.Bank;
 }
@@ -70,6 +72,27 @@ public static class SystemAccounts
     public const string CreditVouchers = "CREDIT_VOUCHERS";
     public const string Capital = "CAPITAL";
     public const string OpeningDifference = "OPENING_DIFF";
+    /// <summary>Tax customers deducted from what they paid us; claimed against our income tax (Form 26AS).</summary>
+    public const string TdsReceivable = "TDS_RECEIVABLE";
+    /// <summary>Tax we deducted from suppliers, agents or the landlord; deposited by the 7th of the next month.</summary>
+    public const string TdsPayable = "TDS_PAYABLE";
+    public const string Depreciation = "DEPRECIATION";
+}
+
+/// <summary>Income-tax sections a trader commonly deducts or suffers TDS under.</summary>
+public static class TdsSections
+{
+    public static readonly (string Code, string Label)[] All =
+    [
+        ("194Q", "194Q Purchase of goods (0.1%)"),
+        ("194C", "194C Contractors / job work (1% / 2%)"),
+        ("194H", "194H Commission / brokerage (2%)"),
+        ("194I", "194I Rent (2% machinery, 10% building)"),
+        ("194J", "194J Professional / technical fees (10% / 2%)"),
+        ("194A", "194A Interest (10%)"),
+        ("Other", "Other"),
+    ];
+    public static bool IsValid(string? code) => All.Any(x => x.Code == code);
 }
 
 public enum VoucherType { Receipt, Payment, Contra, Expense, Journal }
@@ -94,6 +117,11 @@ public class Voucher : AuditableEntity
     public string? Narration { get; set; }
     public DateTime? PostedAt { get; set; }
     public string? CancelReason { get; set; }
+    /// <summary>Income tax deducted at source on this payment (by the customer on a receipt; by us on a payment or expense).</summary>
+    public decimal TdsAmount { get; set; }
+    public string? TdsSection { get; set; }
+    /// <summary>The year-end depreciation journal (one per financial year).</summary>
+    public bool IsDepreciation { get; set; }
     /// <summary>The complete double entry, exactly as posted to the ledger.</summary>
     public List<VoucherLine> Lines { get; set; } = [];
 
@@ -135,4 +163,6 @@ public class LedgerEntry : Entity
     public string? Narration { get; set; }
     public bool IsReversal { get; set; }
     public DateTime CreatedAt { get; set; }
+    /// <summary>Bank accounts: the date the bank statement shows this entry (bank reconciliation). Empty = not yet in the bank.</summary>
+    public DateOnly? ClearedOn { get; set; }
 }
