@@ -264,3 +264,50 @@ public class PendingOrdersReport(IAppDbContext db) : IReport
             rows.Select(r => r.Link()).ToList());
     }
 }
+
+public class BillProfitReport(IAppDbContext db) : IReport
+{
+    public string Key => "bill-profit";
+    public string Title => "Profit by bill";
+    public string Group => "Sales";
+    public string Description => "Each sales bill and return with its cost and gross profit, lowest margin first to spot bills sold too cheap.";
+    public string Permission => Permissions.ReportsView;
+    public IReadOnlyList<ReportParam> Params =>
+    [
+        TradeParams.From, TradeParams.To, TradeParams.Channel, new("partyId", "Customer", "customer"),
+        new("sort", "Order", "select", Default: "margin", Options: [new("margin", "Lowest margin first"), new("date", "By date"), new("profit", "Highest profit first")]),
+    ];
+
+    public async Task<ReportResult> RunAsync(ReportArgs a, CancellationToken ct)
+    {
+        var rows = await Sql.RowsAsync(db, $"""
+            SELECT d.date, d.doc_no AS "docNo", CASE WHEN d.type = 'SalesReturn' THEN 'Return' ELSE 'Invoice' END AS kind, d.channel::text AS channel,
+                   COALESCE(p.name, d.party_name, 'Walk-in') AS party, s * d.taxable_amount AS sales,
+                   ROUND(s * SUM(l.qty * {TradeParams.LineCost}), 2) AS cost, s * d.net_amount AS net, d.type::text AS "docType", d.id AS "docId"
+            FROM trade_documents d
+            JOIN trade_lines l ON l.trade_document_id = d.id JOIN item_variants v ON v.id = l.variant_id
+            LEFT JOIN parties p ON p.id = d.party_id
+            CROSS JOIN LATERAL (SELECT {TradeParams.SalesSign} AS s) x
+            WHERE d.status = 'Posted' AND d.type IN ('SalesInvoice', 'SalesReturn') AND d.date BETWEEN $1 AND $2
+              AND ($3::text IS NULL OR d.channel = $3) AND ($4::bigint IS NULL OR d.party_id = $4)
+            GROUP BY d.id, p.name, s
+            """, ct, a.From, a.To, a["channel"], a.Id("partyId"));
+        foreach (var r in rows)
+        {
+            var profit = r.Dec("sales") - r.Dec("cost");
+            r["profit"] = profit;
+            r["marginPct"] = r.Dec("sales") == 0 ? null : Math.Round(profit / r.Dec("sales") * 100, 2);
+        }
+        rows = a["sort"] switch
+        {
+            "date" => rows.OrderBy(r => (DateOnly)r["date"]!).ThenBy(r => (long)r["docId"]!).ToList(),
+            "profit" => rows.OrderByDescending(r => r.Dec("profit")).ToList(),
+            _ => rows.OrderBy(r => r["marginPct"] as decimal? ?? decimal.MaxValue).ToList(),
+        };
+        return new ReportResult(Title, ReportArgs.Period(a.From, a.To),
+            [new("date", "Date", ColType.Date), new("docNo", "Bill no."), new("kind", "Type"), new("channel", "Channel"), new("party", "Customer"),
+             new("sales", "Sales (taxable)", ColType.Money, true), new("cost", "Cost", ColType.Money, true), new("profit", "Gross profit", ColType.Money, true),
+             new("marginPct", "Margin %", ColType.Percent), new("net", "Bill amount", ColType.Money, true)],
+            rows.Select(r => r.Link()).ToList());
+    }
+}

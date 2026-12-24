@@ -22,7 +22,8 @@ public record TradeDocumentDto(
     decimal GrossAmount, decimal LineDiscount, decimal BillDiscount, decimal TaxableAmount,
     decimal Cgst, decimal Sgst, decimal Igst, decimal OtherCharges, decimal RoundOff, decimal NetAmount,
     long? TerminalId, long? ShiftId, decimal Tendered, decimal ChangeGiven, string? CancelReason, DateTime? PostedAt,
-    List<TradeLineDto> Lines, List<PaymentDto> Payments, uint Version) : IVersioned;
+    List<TradeLineDto> Lines, List<PaymentDto> Payments, uint Version,
+    string? EwayBillNo = null, DateOnly? EwayBillDate = null) : IVersioned;
 
 public record TradeListRow(long Id, DocType Type, SalesChannel Channel, string? DocNo, DateOnly Date, string? PartyName,
     string? Reference, decimal TaxableAmount, decimal NetAmount, DocStatus Status, int Lines, DateOnly? DueDate);

@@ -76,6 +76,12 @@ public class TradeDocument : AuditableEntity
     public string? Transport { get; set; }
     public string? VehicleNo { get; set; }
     public string? LrNo { get; set; }
+    /// <summary>Transporter's GSTIN or TRANSIN, for the e-way bill.</summary>
+    public string? TransporterId { get; set; }
+    public int? TransportDistanceKm { get; set; }
+    /// <summary>12-digit e-way bill number from the government portal, printed on the invoice.</summary>
+    public string? EwayBillNo { get; set; }
+    public DateOnly? EwayBillDate { get; set; }
     public string? Remarks { get; set; }
 
     public decimal GrossAmount { get; set; }
@@ -147,6 +153,15 @@ public class TradeLine : Entity
     public long? SalesmanId { get; set; }
     /// <summary>The order / challan / invoice line this line was copied from.</summary>
     public long? SourceLineId { get; set; }
+}
+
+/// <summary>A WhatsApp message sent to a party (payment reminder, bill), so the next person sees it was done.</summary>
+public class ReminderLog : AuditableEntity
+{
+    public string Kind { get; set; } = "";
+    public long PartyId { get; set; }
+    public long? DocumentId { get; set; }
+    public decimal Amount { get; set; }
 }
 
 public class DocPayment : Entity

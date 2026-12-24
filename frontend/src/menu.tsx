@@ -71,6 +71,7 @@ export const menu: MenuGroup[] = [
     children: [
       { path: '/accounts/vouchers', label: 'Vouchers', perm: P.AccountsView },
       { path: '/accounts/ledger', label: 'Ledger statement', perm: P.AccountsView },
+      { path: '/accounts/reminders', label: 'Payment reminders', perm: P.AccountsView },
       { path: '/accounts/chart', label: 'Chart of accounts', perm: P.AccountsView },
     ],
   },

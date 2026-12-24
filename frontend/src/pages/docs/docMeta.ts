@@ -85,6 +85,8 @@ export type TradeDoc = {
   changeGiven: number
   cancelReason?: string
   postedAt?: string
+  ewayBillNo?: string | null
+  ewayBillDate?: string | null
   lines: TradeLine[]
   payments: Payment[]
   version: number

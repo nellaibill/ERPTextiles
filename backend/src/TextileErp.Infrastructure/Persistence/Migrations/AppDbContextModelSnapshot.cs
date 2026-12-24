@@ -1618,6 +1618,64 @@ namespace TextileErp.Infrastructure.Persistence.Migrations
                     b.ToTable("refresh_tokens", (string)null);
                 });
 
+            modelBuilder.Entity("TextileErp.Domain.ReminderLog", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long?>("CreatedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("created_by");
+
+                    b.Property<long?>("DocumentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("document_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<long>("PartyId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("party_id");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long?>("UpdatedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("updated_by");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reminder_logs");
+
+                    b.HasIndex("PartyId", "Kind")
+                        .HasDatabaseName("ix_reminder_logs_party_id_kind");
+
+                    b.ToTable("reminder_logs", (string)null);
+                });
+
             modelBuilder.Entity("TextileErp.Domain.Role", b =>
                 {
                     b.Property<long>("Id")
@@ -2191,6 +2249,14 @@ namespace TextileErp.Infrastructure.Persistence.Migrations
                         .HasColumnType("date")
                         .HasColumnName("due_date");
 
+                    b.Property<DateOnly?>("EwayBillDate")
+                        .HasColumnType("date")
+                        .HasColumnName("eway_bill_date");
+
+                    b.Property<string>("EwayBillNo")
+                        .HasColumnType("text")
+                        .HasColumnName("eway_bill_no");
+
                     b.Property<long>("FinancialYearId")
                         .HasColumnType("bigint")
                         .HasColumnName("financial_year_id");
@@ -2315,6 +2381,14 @@ namespace TextileErp.Infrastructure.Persistence.Migrations
                     b.Property<string>("Transport")
                         .HasColumnType("text")
                         .HasColumnName("transport");
+
+                    b.Property<int?>("TransportDistanceKm")
+                        .HasColumnType("integer")
+                        .HasColumnName("transport_distance_km");
+
+                    b.Property<string>("TransporterId")
+                        .HasColumnType("text")
+                        .HasColumnName("transporter_id");
 
                     b.Property<string>("Type")
                         .IsRequired()
@@ -3057,6 +3131,16 @@ namespace TextileErp.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_refresh_tokens_user_user_id");
+                });
+
+            modelBuilder.Entity("TextileErp.Domain.ReminderLog", b =>
+                {
+                    b.HasOne("TextileErp.Domain.Party", null)
+                        .WithMany()
+                        .HasForeignKey("PartyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_reminder_logs_parties_party_id");
                 });
 
             modelBuilder.Entity("TextileErp.Domain.StockBalance", b =>

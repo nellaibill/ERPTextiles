@@ -17,6 +17,7 @@ import { money, qty, round2 } from '../../lib/format'
 import { useCompany } from '../admin/CompanyPage'
 import type { Payment, TradeDoc, TradeLine, TradeListRow } from '../docs/docMeta'
 import { lineValue, zeroLines, zeroLinesText } from '../docs/docMeta'
+import { WhatsAppBillButton } from '../docs/BillExtras'
 import { PaymentModal } from './PaymentModal'
 import { OpenShiftCard } from './ShiftsPage'
 import { PrintReceipt, TerminalChooser, usePosTerminal, type Terminal } from './posShared'
@@ -294,7 +295,10 @@ function Billing({ terminal }: { terminal: Terminal }) {
           </Flex>
           <Flex justify="space-between" align="center" style={{ marginTop: 12 }}>
             <Checkbox checked={autoPrint} onChange={(e) => { setAutoPrint(e.target.checked); localStorage.setItem(autoPrintKey, e.target.checked ? 'on' : 'off') }}>Print receipt</Checkbox>
-            {last && <Button size="small" icon={<PrinterOutlined />} onClick={() => printBill(last)}>Reprint {last.docNo}</Button>}
+            {last && <Space size={4}>
+              <Button size="small" icon={<PrinterOutlined />} onClick={() => printBill(last)}>Reprint {last.docNo}</Button>
+              <WhatsAppBillButton doc={last} shopName={company?.name} small />
+            </Space>}
           </Flex>
         </Card>
       </Col>

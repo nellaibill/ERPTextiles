@@ -20,6 +20,7 @@ import { useCompany } from '../admin/CompanyPage'
 import { LabelSheet, type LabelRow } from '../inventory/LabelsPage'
 import { docMeta, editorKey, lineValue, refusesZeroLines, zeroLines, zeroLinesText, type DocType, type TradeDoc, type TradeLine } from './docMeta'
 import { PrintModal } from './DocumentPrint'
+import { EwayBillButton, EwayBillWarning, ProfitLine, WhatsAppBillButton } from './BillExtras'
 
 const withKeys = (d: TradeDoc): TradeDoc => ({ ...d, lines: d.lines.map((l) => ({ ...l, key: newKey() })) })
 const d2 = (d: Dayjs | null) => (d ? d.format('YYYY-MM-DD') : null)
@@ -222,6 +223,8 @@ export function DocumentEditor({ type, id, fromId }: { type: DocType; id: number
 
   return (
     <Card
+      // Many actions on a posted bill: let them wrap below the title rather than squeeze it.
+      styles={{ header: { flexWrap: 'wrap', rowGap: 8, paddingBlock: 8 }, title: { flex: '1 0 auto', overflow: 'visible' } }}
       title={<Space>{meta.title} {doc.docNo && <b>{doc.docNo}</b>} <StatusTag status={doc.status} /></Space>}
       extra={
         <Space wrap>
@@ -229,6 +232,8 @@ export function DocumentEditor({ type, id, fromId }: { type: DocType; id: number
           {doc.status === 'Draft' && doc.id > 0 && can(meta.perms.edit) && <Popconfirm title="Delete this draft?" onConfirm={remove}><Button danger>Delete</Button></Popconfirm>}
           <Button icon={<PrinterOutlined />} onClick={() => setPrintOpen(true)} disabled={!doc.lines.length}>Print</Button>
           {rollLabels.length > 0 && doc.status === 'Posted' && <Button icon={<TagsOutlined />} onClick={() => setLabelsOpen(true)}>Roll labels</Button>}
+          <WhatsAppBillButton doc={doc} shopName={company?.name} />
+          <EwayBillButton doc={doc} onChanged={() => api.get<TradeDoc>(`/docs/${doc.id}`).then((d) => setDoc(withKeys(d)))} />
           {canConvert && (
             <Dropdown menu={{
               items: meta.next.filter((t) => can(docMeta[t].perms.edit)).map((t) => ({ key: t, label: `Make ${docMeta[t].title.toLowerCase()}` })),
@@ -244,6 +249,7 @@ export function DocumentEditor({ type, id, fromId }: { type: DocType; id: number
       }
     >
       {doc.status === 'Cancelled' && <Alert type="error" style={{ marginBottom: 12 }} title={`Cancelled: ${doc.cancelReason ?? ''}`} />}
+      <EwayBillWarning doc={doc} />
 
       <Row gutter={[12, 8]}>
         <Col xs={24} md={8}>
@@ -433,6 +439,7 @@ export function DocumentEditor({ type, id, fromId }: { type: DocType; id: number
               ...(doc.dueDate && meta.dueDate && doc.status === 'Posted' ? [{ label: 'Due', children: date(doc.dueDate) }] : []),
             ]}
           />
+          <ProfitLine doc={doc} inputs={inputs} />
         </Col>
       </Row>
 

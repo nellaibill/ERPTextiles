@@ -500,6 +500,6 @@ public partial class TradeDocumentService(IAppDbContext db, ICurrentUser user, F
                     d.Status == DocStatus.Posted ? l.Qty - consumed.GetValueOrDefault(l.Id) : null,
                     l.SourceLineId is { } s ? srcNos.GetValueOrDefault(s) : null);
             }).ToList(),
-            d.Payments.Select(p => new PaymentDto(p.Mode, p.Amount, p.Reference)).ToList(), d.Version);
+            d.Payments.Select(p => new PaymentDto(p.Mode, p.Amount, p.Reference)).ToList(), d.Version, d.EwayBillNo, d.EwayBillDate);
     }
 }

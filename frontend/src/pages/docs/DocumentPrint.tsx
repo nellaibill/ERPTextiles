@@ -66,6 +66,7 @@ export function DocumentPrint({ doc, company, size }: { doc: TradeDoc; company?:
               {doc.transport && <tr><td>Transport</td><td className="r">{doc.transport}</td></tr>}
               {doc.vehicleNo && <tr><td>Vehicle no.</td><td className="r">{doc.vehicleNo}</td></tr>}
               {doc.lrNo && <tr><td>LR no.</td><td className="r">{doc.lrNo}</td></tr>}
+              {doc.ewayBillNo && <tr><td>E-way bill no.</td><td className="r"><b>{doc.ewayBillNo}</b>{doc.ewayBillDate ? ` dt. ${date(doc.ewayBillDate)}` : ''}</td></tr>}
             </tbody>
           </table>
         </div>

@@ -47,6 +47,7 @@ export const routes: { path: string; Component: ComponentType }[] = [
   // Phase 6: accounts and the report viewer
   { path: '/accounts/vouchers', Component: page(() => import('./pages/accounts/VouchersPage'), 'VouchersPage') },
   { path: '/accounts/ledger', Component: page(() => import('./pages/accounts/LedgerPage'), 'LedgerPage') },
+  { path: '/accounts/reminders', Component: page(() => import('./pages/accounts/RemindersPage'), 'RemindersPage') },
   { path: '/accounts/chart', Component: page(() => import('./pages/accounts/ChartPage'), 'ChartPage') },
   { path: '/reports', Component: page(() => import('./pages/reports/ReportsPage'), 'ReportsPage') },
   { path: '/reports/:key', Component: page(() => import('./pages/reports/ReportsPage'), 'ReportsPage') },

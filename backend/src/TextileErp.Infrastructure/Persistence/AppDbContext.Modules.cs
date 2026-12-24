@@ -79,6 +79,11 @@ public partial class AppDbContext
             e.HasOne<TradeLine>().WithMany().HasForeignKey(x => x.SourceLineId).OnDelete(DeleteBehavior.Restrict);
         });
         b.Entity<DocPayment>(e => e.HasIndex(x => x.Reference));
+        b.Entity<ReminderLog>(e =>
+        {
+            e.HasIndex(x => new { x.PartyId, x.Kind });
+            e.HasOne<Party>().WithMany().HasForeignKey(x => x.PartyId).OnDelete(DeleteBehavior.Cascade);
+        });
     }
 
     private static void ConfigureAccounts(ModelBuilder b)
