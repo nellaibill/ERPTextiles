@@ -51,7 +51,7 @@ Write-Host "4/4 Adding the deploy scripts..." -ForegroundColor Cyan
 $dep = Join-Path $Output 'deploy'
 New-Item -ItemType Directory -Force $dep | Out-Null
 Get-ChildItem $PSScriptRoot -Filter *.ps1 | Where-Object Name -ne 'publish.ps1' | Copy-Item -Destination $dep
-Copy-Item (Join-Path $root 'docs\DEPLOYMENT.md') $Output -ErrorAction SilentlyContinue
+Copy-Item (Join-Path $root 'docs\DEPLOYMENT.md'), (Join-Path $root 'docs\FIRST_SHOP_TRIAL.md') $Output -ErrorAction SilentlyContinue
 
 $version = (Get-Date -Format 'yyyy.MM.dd.HHmm')
 Set-Content (Join-Path $Output 'version.txt') $version

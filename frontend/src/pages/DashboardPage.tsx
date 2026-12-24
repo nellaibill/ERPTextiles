@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Card, Col, Empty, Flex, Row, Segmented, Space, Table, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Col, Empty, Flex, Row, Segmented, Space, Table, Tag, Typography } from 'antd'
 import { ReloadOutlined, WarningFilled } from '@ant-design/icons'
 import { useQuery } from '@tanstack/react-query'
 import dayjs from 'dayjs'
@@ -64,6 +64,8 @@ export function DashboardPage() {
             title={dataUpdatedAt ? `Updated ${dayjs(dataUpdatedAt).format('hh:mm A')}` : undefined} />
         </Space>
       </Flex>
+
+      <SetupReminder />
 
       {nothing && <Card><Empty description="Nothing to show for your role yet." /></Card>}
 
@@ -204,5 +206,43 @@ function LowStockCard({ data }: { data: Dashboard }) {
         />
       )}
     </Card>
+  )
+}
+
+/**
+ * A new install starts with a placeholder company ("My Textiles", no GSTIN, no state), and bills refuse to post until
+ * the GSTIN or state is set. Say so on the first screen, not after the first bill has been typed in.
+ */
+function SetupReminder() {
+  const can = useCan()
+  const nav = useNavigate()
+  const { data: c } = useQuery({
+    queryKey: ['company'],
+    queryFn: () => api.get<{ name: string; gstin?: string; stateCode?: string; address?: string }>('/admin/company'),
+    staleTime: 300_000,
+  })
+  if (!c) return null
+  const blocksBills = !c.gstin && !c.stateCode
+  const missing = [
+    (!c.name || c.name.trim() === 'My Textiles') && "the shop's name",
+    blocksBills && 'the GSTIN (or the state, if the shop is not GST-registered)',
+    !c.address && 'the address',
+  ].filter(Boolean) as string[]
+  if (missing.length === 0) return null
+  const blockNote = blocksBills ? ' Bills cannot be posted until then.' : ''
+  const list = missing.join(', ')
+  return (
+    <Alert
+      type="warning"
+      showIcon
+      style={{ marginBottom: 16 }}
+      title={blocksBills ? 'Finish setting up the shop before the first bill' : 'Finish setting up the shop'}
+      description={
+        can(P.AdminSettings)
+          ? `Bills print these. Still to fill in: ${list}.${blockNote}`
+          : `Ask the owner to fill in ${list} in Administration → Company & settings.${blockNote}`
+      }
+      action={can(P.AdminSettings) && <Button type="primary" onClick={() => nav('/admin/company')}>Open company settings</Button>}
+    />
   )
 }

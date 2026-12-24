@@ -12,6 +12,17 @@ namespace TextileErp.Application.Inventory;
 /// </summary>
 public record StockMove(long LocationId, long VariantId, long? LotId, decimal Qty, decimal Rate, long? LineId = null, bool SetsCost = false);
 
+/// <summary>Stock rows that are not a document of their own.</summary>
+public static class StockMoveTypes
+{
+    /// <summary>
+    /// A purchase invoice's cost carried over goods its receipt already brought in: a matched out and in of the same
+    /// goods, at the receipt's cost and at the invoice's. They change the stock value and the average cost, never the
+    /// quantity, so item ledgers and stock ageing leave them out.
+    /// </summary>
+    public const string PurchaseCost = "PurchaseCost";
+}
+
 /// <summary>
 /// The single place stock changes. Callers run it inside their own transaction together with the document,
 /// so either everything is saved or nothing is.

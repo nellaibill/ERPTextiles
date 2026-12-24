@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using TextileErp.Application.Inventory;
 using TextileErp.Application.Reports;
 using TextileErp.Application.Setup;
 using TextileErp.Application.Trade;
@@ -60,6 +61,55 @@ public class StockCostAndLockTests(ApiFixture api)
 
         // Selling everything leaves no stock value behind.
         await api.PostDocAsync(Doc(DocType.SalesInvoice, shop, buyer.Id, api.Today, Line(variant, 25, 200)));
+        var (left, _, value) = await StockRowAsync(sku, api.Today);
+        Assert.Equal((0m, 0m), (left, value));
+    }
+
+    [DbFact]
+    public async Task The_invoice_for_received_goods_carries_its_freight_into_their_cost()
+    {
+        var item = await api.CreateItemAsync("GST 5% (fabrics)", purchase: 100, sale: 200);
+        var (variant, sku) = (item.Variants[0].Id, item.Variants[0].Sku);
+        var supplier = await api.CreatePartyAsync(PartyType.Supplier, "33");
+        var buyer = await api.CreatePartyAsync(PartyType.Customer, "33");
+        var shop = await api.ShowroomAsync();
+        Task<long> CostRowsAsync(long docId) =>
+            api.ScalarAsync<long>("SELECT count(*) FROM stock_movements WHERE doc_type = 'PurchaseCost' AND doc_id = $1", docId);
+
+        // Ten pieces come in at 100; four are sold before the supplier's bill arrives.
+        var grn = await api.PostDocAsync(Doc(DocType.GoodsReceipt, shop, supplier.Id, api.Today, Line(variant, 10, 100)));
+        await api.PostDocAsync(Doc(DocType.SalesInvoice, shop, buyer.Id, api.Today, Line(variant, 4, 200)));
+        Assert.Equal((6m, 100m, 600m), await StockRowAsync(sku, api.Today));
+
+        // The bill says 110 a piece plus 60 freight: 116 landed. The six still in stock take on the extra 16 each.
+        var bill = await api.GetAsync<TradeDocumentDto>($"docs/{grn.Id}/convert?to=PurchaseInvoice");
+        var pi = await api.PostDocAsync(bill with { OtherCharges = 60, Lines = [bill.Lines[0] with { Rate = 110 }] });
+        Assert.Equal(116m, await AvgCostAsync(variant));
+        Assert.Equal((6m, 116m, 696m), await StockRowAsync(sku, api.Today));
+        Assert.Equal(2, await CostRowsAsync(pi.Id));
+
+        // The item's ledger shows the goods moving, not the cost carried over.
+        var ledger = await api.GetAsync<List<StockLedgerRow>>(
+            $"inventory/ledger?variantId={variant}&from={api.Today:yyyy-MM-dd}&to={api.Today:yyyy-MM-dd}");
+        Assert.Equal(["Opening", "GoodsReceipt", "SalesInvoice"], ledger.Select(r => r.DocType));
+        Assert.Equal(6m, ledger[^1].Balance);
+
+        // Cancelling the bill takes the extra cost back out.
+        await api.PostAsync<TradeDocumentDto>($"docs/{pi.Id}/cancel", new CancelRequest("Test: wrong bill"));
+        Assert.Equal(100m, await AvgCostAsync(variant));
+        Assert.Equal((6m, 100m, 600m), await StockRowAsync(sku, api.Today));
+
+        // A bill at the receipt's own cost changes nothing; the right bill again, and the rest sell at 116.
+        var same = await api.GetAsync<TradeDocumentDto>($"docs/{grn.Id}/convert?to=PurchaseInvoice");
+        var plain = await api.PostDocAsync(same with { Lines = [same.Lines[0] with { Qty = 1 }] });
+        Assert.Equal(0, await CostRowsAsync(plain.Id));
+        Assert.Equal(100m, await AvgCostAsync(variant));
+        var rest = await api.GetAsync<TradeDocumentDto>($"docs/{grn.Id}/convert?to=PurchaseInvoice");
+        Assert.Equal(9m, rest.Lines[0].Qty);
+        await api.PostDocAsync(rest with { OtherCharges = 54, Lines = [rest.Lines[0] with { Rate = 110 }] });
+        Assert.Equal(116m, await AvgCostAsync(variant)); // 6 held: (600 + 6 x 16) / 6
+        var si = await api.PostDocAsync(Doc(DocType.SalesInvoice, shop, buyer.Id, api.Today, Line(variant, 6, 200)));
+        Assert.Equal(696m, (await api.PostAsync<DocProfit>("docs/profit", si)).Cost);
         var (left, _, value) = await StockRowAsync(sku, api.Today);
         Assert.Equal((0m, 0m), (left, value));
     }

@@ -194,13 +194,18 @@ public partial class TradeDocumentService(IAppDbContext db, ICurrentUser user, F
         var sign = e.Info.StockSign;
         var sourceTypes = await SourceTypesAsync(e, ct);
         var moves = new List<StockMove>();
+        var billedReceipts = new List<TradeLine>();
         foreach (var l in e.Lines)
         {
             // Remember the latest landed cost as the item's purchase price (an invoice may add freight to a receipt).
             if (e.Type is DocType.GoodsReceipt or DocType.PurchaseInvoice && l.CostRate > 0) l.Variant!.PurchasePrice = Money.R2(l.CostRate);
             // Sales keep the cost at the time of sale (the average cost), for margin reports.
             if (!e.Info.IsPurchase) l.CostRate = Money.R2(l.Variant!.CurrentCost);
-            if (l.SourceLineId is { } src && sourceTypes.TryGetValue(src, out var srcType) && DocTypeInfo.MovedStock(srcType)) continue;
+            if (l.SourceLineId is { } src && sourceTypes.TryGetValue(src, out var srcType) && DocTypeInfo.MovedStock(srcType))
+            {
+                if (e.Type == DocType.PurchaseInvoice && srcType == DocType.GoodsReceipt) billedReceipts.Add(l);
+                continue;
+            }
             var tracked = l.Variant!.Item!.TrackLots;
             if (tracked && l.LotId is null)
             {
@@ -213,6 +218,39 @@ public partial class TradeDocumentService(IAppDbContext db, ICurrentUser user, F
         }
         await db.SaveChangesAsync(ct);
         await stock.PostAsync(e.Type.ToString(), e.Id, e.DocNo!, e.Date, e.BranchId, moves, ct);
+        if (billedReceipts.Count > 0) await CarryInvoiceCostAsync(e, billedReceipts, ct);
+    }
+
+    /// <summary>
+    /// An invoice for goods already received can cost more or less than the receipt did: freight, or a rate the
+    /// supplier changed. The difference goes into the value of the goods still in stock, and so into the average
+    /// cost, the same as when the invoice brings the goods in itself. Goods already sold keep the cost they went
+    /// out at; their share stays in purchases in the books.
+    /// </summary>
+    private async Task CarryInvoiceCostAsync(TradeDocument e, List<TradeLine> lines, CancellationToken ct)
+    {
+        var srcIds = lines.Select(l => l.SourceLineId!.Value).ToList();
+        var received = await db.Set<StockMovement>().AsNoTracking()
+            .Where(m => m.DocType == nameof(DocType.GoodsReceipt) && !m.IsReversal && m.QtyIn > 0 && m.DocLineId != null && srcIds.Contains(m.DocLineId.Value))
+            .Select(m => new { Line = m.DocLineId!.Value, m.LocationId, m.LotId, m.Rate })
+            .ToListAsync(ct);
+        var variantIds = lines.Select(l => l.VariantId).Distinct().ToList();
+        var held = await db.Set<StockBalance>().Where(b => variantIds.Contains(b.VariantId))
+            .GroupBy(b => b.VariantId).Select(g => new { g.Key, Qty = g.Sum(b => b.Quantity) })
+            .ToDictionaryAsync(x => x.Key, x => x.Qty, ct);
+
+        var moves = new List<StockMove>();
+        foreach (var l in lines)
+        {
+            var r = received.FirstOrDefault(m => m.Line == l.SourceLineId);
+            var qty = Math.Min(l.Qty, held.GetValueOrDefault(l.VariantId));
+            var rate = Math.Round(l.CostRate, 4);
+            if (r is null || rate <= 0 || qty <= 0 || Math.Abs((rate - r.Rate) * qty) < 0.01m) continue;
+            held[l.VariantId] -= qty;
+            moves.Add(new StockMove(r.LocationId, l.VariantId, r.LotId, -qty, r.Rate, l.Id, SetsCost: true));
+            moves.Add(new StockMove(r.LocationId, l.VariantId, r.LotId, qty, rate, l.Id, SetsCost: true));
+        }
+        if (moves.Count > 0) await stock.PostAsync(StockMoveTypes.PurchaseCost, e.Id, e.DocNo!, e.Date, e.BranchId, moves, ct);
     }
 
     private async Task PostLedgerAsync(TradeDocument e, CancellationToken ct)
@@ -292,6 +330,7 @@ public partial class TradeDocumentService(IAppDbContext db, ICurrentUser user, F
         e.CancelReason = string.IsNullOrWhiteSpace(reason) ? "Cancelled" : reason.Trim();
         await db.SaveChangesAsync(ct);
         if (e.Info.StockSign != 0) await stock.ReverseAsync(e.Type.ToString(), e.Id, e.Date, ct);
+        if (e.Type == DocType.PurchaseInvoice) await stock.ReverseAsync(StockMoveTypes.PurchaseCost, e.Id, e.Date, ct);
         if (e.Info.PostsLedger) await ledger.ReverseAsync(e.Type.ToString(), e.Id, e.Date, ct);
         await tx.CommitAsync(ct);
         return await GetAsync(id, ct);

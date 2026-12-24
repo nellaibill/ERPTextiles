@@ -1,4 +1,5 @@
 using TextileErp.Domain;
+using TextileErp.Application.Inventory;
 using static TextileErp.Application.Reports.Row;
 
 namespace TextileErp.Application.Reports;
@@ -98,7 +99,7 @@ public class StockLedgerReport(IAppDbContext db) : IReport
                    loc.name AS location, lt.lot_no AS lot, m.qty_in AS "in", m.qty_out AS "out", m.is_reversal AS rev
             FROM stock_movements m JOIN item_variants v ON v.id = m.variant_id JOIN items i ON i.id = v.item_id
             JOIN locations loc ON loc.id = m.location_id LEFT JOIN lots lt ON lt.id = m.lot_id
-            WHERE i.id = $1 AND m.date <= $3 AND ($4::bigint IS NULL OR m.location_id = $4)
+            WHERE i.id = $1 AND m.date <= $3 AND ($4::bigint IS NULL OR m.location_id = $4) AND m.doc_type <> '{StockMoveTypes.PurchaseCost}'
             ORDER BY v.sku, m.date, m.id
             """, ct, itemId, a.From, a.To, a.Id("locationId"));
         var rows = new List<Dictionary<string, object?>>();
@@ -160,9 +161,9 @@ public class StockAgingReport(IAppDbContext db) : IReport
             GROUP BY v.id, i.name, v.size, v.color, v.sku, v.avg_cost, v.purchase_price HAVING SUM(m.qty_in - m.qty_out) > 0 ORDER BY i.name, v.sku
             """, ct, a.Id("categoryId"));
         // Receipts from outside (not transfers between locations), newest first, excluding cancelled documents.
-        var receipts = (await Sql.RowsAsync(db, """
+        var receipts = (await Sql.RowsAsync(db, $"""
             SELECT m.variant_id AS vid, m.date, m.qty_in AS qty FROM stock_movements m
-            WHERE m.qty_in > 0 AND NOT m.is_reversal AND m.doc_type <> 'StockTransfer'
+            WHERE m.qty_in > 0 AND NOT m.is_reversal AND m.doc_type NOT IN ('StockTransfer', '{StockMoveTypes.PurchaseCost}')
               AND NOT EXISTS (SELECT 1 FROM stock_movements r WHERE r.is_reversal AND r.doc_type = m.doc_type AND r.doc_id = m.doc_id)
             ORDER BY m.date DESC, m.id DESC
             """, ct)).GroupBy(r => (long)r["vid"]!).ToDictionary(g => g.Key, g => g.ToList());

@@ -53,7 +53,8 @@ public class StockQueryService(IAppDbContext db, ICurrentUser user)
 
     public async Task<List<StockLedgerRow>> LedgerAsync(long variantId, long? locationId, DateOnly fromDate, DateOnly toDate, CancellationToken ct)
     {
-        var q = db.Set<StockMovement>().AsNoTracking().Where(m => m.VariantId == variantId && m.BranchId == user.BranchId);
+        var q = db.Set<StockMovement>().AsNoTracking()
+            .Where(m => m.VariantId == variantId && m.BranchId == user.BranchId && m.DocType != StockMoveTypes.PurchaseCost);
         if (locationId is > 0) q = q.Where(m => m.LocationId == locationId);
 
         var opening = await q.Where(m => m.Date < fromDate).SumAsync(m => (decimal?)(m.QtyIn - m.QtyOut), ct) ?? 0;
