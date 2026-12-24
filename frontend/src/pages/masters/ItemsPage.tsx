@@ -5,11 +5,13 @@ import { useNavigate } from 'react-router'
 import { P } from '../../auth/store'
 import { activeTag, CrudPage } from '../../components/CrudPage'
 import { money } from '../../lib/format'
+import { useCompany } from '../admin/CompanyPage'
 
 type Variant = { id: number; sku?: string; barcode?: string; size?: string; color?: string; mrp: number; salePrice: number; wholesalePrice: number; purchasePrice: number; isActive: boolean }
 type Item = {
   id: number; code: string; name: string; categoryName?: string; brandName?: string; hsnCode: string; uomCode?: string
   taxGroupName?: string; kind: string; trackLots: boolean; isActive: boolean; variants: Variant[]
+  field1?: string | null; field2?: string | null; field3?: string | null
 }
 
 const blankVariant = (p?: Partial<Variant>): Variant => ({ id: 0, mrp: 0, salePrice: 0, wholesalePrice: 0, purchasePrice: 0, isActive: true, ...p })
@@ -92,6 +94,9 @@ function VariantsEditor({ form }: { form: FormInstance }) {
 
 export function ItemsPage() {
   const nav = useNavigate()
+  const { data: company } = useCompany()
+  const details = (r: Item) => [[company?.itemField1, r.field1], [company?.itemField2, r.field2], [company?.itemField3, r.field3]]
+    .filter(([label, value]) => label && value).map(([label, value]) => `${label}: ${value}`).join(' · ')
   return (
     <CrudPage<Item>
       title="Items"
@@ -104,7 +109,7 @@ export function ItemsPage() {
       toolbar={<Button onClick={() => nav('/inventory/labels')}>Print labels</Button>}
       columns={[
         { title: 'Code', dataIndex: 'code', width: 100 },
-        { title: 'Item', dataIndex: 'name' },
+        { title: 'Item', dataIndex: 'name', render: (v: string, r) => <>{v}{details(r) && <div style={{ fontSize: 12, color: '#64748b' }}>{details(r)}</div>}</> },
         { title: 'Category', dataIndex: 'categoryName' },
         { title: 'Brand', dataIndex: 'brandName' },
         { title: 'HSN', dataIndex: 'hsnCode', width: 80 },
@@ -146,6 +151,9 @@ export function ItemsPage() {
             </Row>
           ),
         },
+        // The shop's own extra details, named in Company & settings.
+        ...(['itemField1', 'itemField2', 'itemField3'] as const).flatMap((k, i) => company?.[k]
+          ? [{ name: `field${i + 1}`, label: company[k]!, span: 6, maxLength: 100 }] : []),
         { name: 'description', label: 'Description', type: 'textarea', span: 24 },
         { name: 'variants', label: 'Sizes, colours and prices', type: 'custom', span: 24, render: (form) => <VariantsEditor form={form} /> },
       ]}

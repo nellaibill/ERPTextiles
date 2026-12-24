@@ -381,6 +381,13 @@ public partial class TradeDocumentService(IAppDbContext db, ICurrentUser user, F
             .ToDictionaryAsync(l => l.Id, ct);
 
         var allowed = DocTypeInfo.Of(d.Type).Sources;
+        var settings = await company.SettingsAsync(ct);
+        string Describe(ItemVariant v)
+        {
+            var name = v.DisplayName(v.Item!.Name);
+            var details = settings.ShowItemFieldsOnBill ? settings.ItemDetails(v.Item).Select(x => $"{x.Label}: {x.Value}").ToList() : [];
+            return details.Count == 0 ? name : $"{name} ({string.Join(", ", details)})";
+        }
         e.Lines.Clear();
         var lineNo = 0;
         foreach (var l in d.Lines)
@@ -402,7 +409,7 @@ public partial class TradeDocumentService(IAppDbContext db, ICurrentUser user, F
                 LotId = v.Item!.TrackLots ? l.LotId : null,
                 NewLotNo = v.Item.TrackLots ? l.NewLotNo?.Trim() : null,
                 Shade = v.Item.TrackLots ? l.Shade?.Trim() : null,
-                Description = v.DisplayName(v.Item.Name), HsnCode = v.Item.HsnCode, Uom = v.Item.Uom!.Code,
+                Description = Describe(v), HsnCode = v.Item.HsnCode, Uom = v.Item.Uom!.Code,
                 Qty = l.Qty, Rate = Money.R2(l.Rate), DiscountPercent = Math.Clamp(l.DiscountPercent, 0, 100),
                 DiscountAmount = l.DiscountPercent > 0 ? 0 : l.DiscountAmount,
                 SalesmanId = l.SalesmanId ?? e.SalesmanId, SourceLineId = l.SourceLineId,

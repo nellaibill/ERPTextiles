@@ -21,6 +21,16 @@ public class Company : AuditableEntity
     public bool PosPriceIncludesTax { get; set; } = true;
     public string? InvoiceFooter { get; set; }
     public string? BankDetails { get; set; }
+    /// <summary>Names of up to three extra item details the shop keeps (e.g. Design no., GSM, Fit). Empty = not used.</summary>
+    public string? ItemField1 { get; set; }
+    public string? ItemField2 { get; set; }
+    public string? ItemField3 { get; set; }
+    /// <summary>Add the extra item details to each bill line's description.</summary>
+    public bool ShowItemFieldsOnBill { get; set; }
+
+    public IEnumerable<(string Label, string Value)> ItemDetails(Item i) =>
+        new[] { (ItemField1, i.Field1), (ItemField2, i.Field2), (ItemField3, i.Field3) }
+            .Where(x => !string.IsNullOrWhiteSpace(x.Item1) && !string.IsNullOrWhiteSpace(x.Item2)).Select(x => (x.Item1!, x.Item2!));
 }
 
 public class Branch : AuditableEntity

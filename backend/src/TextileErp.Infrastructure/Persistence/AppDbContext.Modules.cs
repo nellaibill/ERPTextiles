@@ -196,6 +196,9 @@ public partial class AppDbContext
             e.HasIndex(x => x.Code).IsUnique();
             e.HasIndex(x => x.Name);
             e.Property(x => x.ReorderLevel).HasPrecision(18, 3);
+            e.Property(x => x.Field1).HasMaxLength(100);
+            e.Property(x => x.Field2).HasMaxLength(100);
+            e.Property(x => x.Field3).HasMaxLength(100);
             e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Brand).WithMany().HasForeignKey(x => x.BrandId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Uom).WithMany().HasForeignKey(x => x.UomId).OnDelete(DeleteBehavior.Restrict);

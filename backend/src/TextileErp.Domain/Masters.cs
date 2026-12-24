@@ -75,6 +75,10 @@ public class Item : AuditableEntity
     public long? BrandId { get; set; }
     public Brand? Brand { get; set; }
     public string? Material { get; set; }
+    /// <summary>Extra details named in company settings (Company.ItemField1-3).</summary>
+    public string? Field1 { get; set; }
+    public string? Field2 { get; set; }
+    public string? Field3 { get; set; }
     public string HsnCode { get; set; } = "";
     public long UomId { get; set; }
     public Uom? Uom { get; set; }

@@ -10,6 +10,7 @@ export type Company = {
   name: string; legalName?: string; gstin?: string; stateCode: string; stateName: string; address?: string; city?: string
   pincode?: string; phone?: string; email?: string; allowNegativeStock: boolean; roundOffTotals: boolean
   posPriceIncludesTax: boolean; invoiceFooter?: string; bankDetails?: string
+  itemField1?: string | null; itemField2?: string | null; itemField3?: string | null; showItemFieldsOnBill?: boolean
 }
 
 export const useCompany = () => useQuery({ queryKey: ['company'], queryFn: () => api.get<Company>('/admin/company'), staleTime: 300_000 })
@@ -60,6 +61,17 @@ export function CompanyPage() {
           <Col span={8}><Form.Item name="posPriceIncludesTax" label="Counter prices include GST" valuePropName="checked"><Switch /></Form.Item></Col>
           <Col span={8}><Form.Item name="roundOffTotals" label="Round bill totals to the rupee" valuePropName="checked"><Switch /></Form.Item></Col>
           <Col span={8}><Form.Item name="allowNegativeStock" label="Allow billing with no stock" valuePropName="checked" extra="Off: billing is blocked when stock would go below zero."><Switch /></Form.Item></Col>
+          <Col span={24}>
+            <Form.Item label="Extra item details" style={{ marginBottom: 4 }}
+              extra="Name up to three details you keep for each item, e.g. Design no., GSM, Fit, Sleeve. They appear on the item form, can be searched at the counter, and can be printed on bills.">
+              <Row gutter={8}>
+                <Col span={6}><Form.Item name="itemField1" noStyle><Input maxLength={30} placeholder="e.g. Design no." /></Form.Item></Col>
+                <Col span={6}><Form.Item name="itemField2" noStyle><Input maxLength={30} placeholder="e.g. GSM" /></Form.Item></Col>
+                <Col span={6}><Form.Item name="itemField3" noStyle><Input maxLength={30} placeholder="e.g. Fit" /></Form.Item></Col>
+                <Col span={6}><Form.Item name="showItemFieldsOnBill" valuePropName="checked" noStyle><Switch /></Form.Item> Print on bills</Col>
+              </Row>
+            </Form.Item>
+          </Col>
         </Row>
         <Button type="primary" htmlType="submit" loading={saving}>Save settings</Button>
       </Form>

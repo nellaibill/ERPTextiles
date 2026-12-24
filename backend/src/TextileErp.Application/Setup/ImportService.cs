@@ -25,8 +25,10 @@ public class ImportService(IAppDbContext db, ICurrentUser user, ItemService item
     {
         [ImportKind.Items] = ("Items",
             ["Item code", "Item name*", "Category*", "Brand", "Material", "HSN*", "Unit*", "GST group*", "Kind (Piece/Fabric)", "Track rolls (Y/N)",
-             "Reorder level", "Size", "Colour", "SKU", "Barcode", "MRP", "Sale price*", "Wholesale price", "Purchase price"],
-            ["", "Cotton Saree", "Sarees", "Handloom", "Cotton", "5208", "PCS", "GST 5% (fabrics)", "Piece", "N", "5", "", "Red", "", "", "1500", "1450", "1200", "900"]),
+             "Reorder level", "Size", "Colour", "SKU", "Barcode", "MRP", "Sale price*", "Wholesale price", "Purchase price",
+             "Extra detail 1", "Extra detail 2", "Extra detail 3"],
+            ["", "Cotton Saree", "Sarees", "Handloom", "Cotton", "5208", "PCS", "GST 5% (fabrics)", "Piece", "N", "5", "", "Red", "", "", "1500", "1450", "1200", "900",
+             "", "", ""]),
         [ImportKind.Parties] = ("Parties",
             ["Code", "Name*", "Type* (Customer/Supplier/Both)", "GSTIN", "PAN", "State code", "Address", "City", "Pincode", "Phone", "Email",
              "Contact person", "Credit limit", "Credit days", "Opening balance", "Dr/Cr"],
@@ -193,7 +195,9 @@ public class ImportService(IAppDbContext db, ICurrentUser user, ItemService item
 
                 var dto = new ItemDto(existing?.Id ?? 0, code, name, existing?.Description, catId, null, brandId, null, Opt(first["Material"]),
                     first["HSN*"], uom!.Id, null, tax!.Id, null, kind, Flag(first["Track rolls (Y/N)"]) || kind == ItemKind.Fabric,
-                    Num(first, "Reorder level", rowNo), true, variants, existing?.Version ?? 0);
+                    Num(first, "Reorder level", rowNo), true, variants, existing?.Version ?? 0,
+                    // Extra details (named in company settings): a blank cell keeps what the item already has.
+                    Opt(first["Extra detail 1"]) ?? existing?.Field1, Opt(first["Extra detail 2"]) ?? existing?.Field2, Opt(first["Extra detail 3"]) ?? existing?.Field3);
                 if (existing is null) { await items.CreateAsync(dto, ct); created++; }
                 else { await items.UpdateAsync(existing.Id, dto, ct); updated++; }
             }

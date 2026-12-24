@@ -364,6 +364,21 @@ namespace TextileErp.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("invoice_footer");
 
+                    b.Property<string>("ItemField1")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("item_field1");
+
+                    b.Property<string>("ItemField2")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("item_field2");
+
+                    b.Property<string>("ItemField3")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("item_field3");
+
                     b.Property<string>("LegalName")
                         .HasColumnType("text")
                         .HasColumnName("legal_name");
@@ -388,6 +403,10 @@ namespace TextileErp.Infrastructure.Persistence.Migrations
                     b.Property<bool>("RoundOffTotals")
                         .HasColumnType("boolean")
                         .HasColumnName("round_off_totals");
+
+                    b.Property<bool>("ShowItemFieldsOnBill")
+                        .HasColumnType("boolean")
+                        .HasColumnName("show_item_fields_on_bill");
 
                     b.Property<string>("StateCode")
                         .IsRequired()
@@ -624,6 +643,21 @@ namespace TextileErp.Infrastructure.Persistence.Migrations
                     b.Property<string>("Description")
                         .HasColumnType("text")
                         .HasColumnName("description");
+
+                    b.Property<string>("Field1")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("field1");
+
+                    b.Property<string>("Field2")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("field2");
+
+                    b.Property<string>("Field3")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("field3");
 
                     b.Property<string>("HsnCode")
                         .IsRequired()

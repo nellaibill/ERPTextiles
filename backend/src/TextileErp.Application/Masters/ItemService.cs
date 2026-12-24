@@ -12,7 +12,7 @@ public record VariantDto(long Id, string? Sku, string? Barcode, string? Size, st
 public record ItemDto(long Id, string? Code, string Name, string? Description, long CategoryId, string? CategoryName,
     long? BrandId, string? BrandName, string? Material, string HsnCode, long UomId, string? UomCode,
     long TaxGroupId, string? TaxGroupName, ItemKind Kind, bool TrackLots, decimal ReorderLevel, bool IsActive,
-    List<VariantDto> Variants, uint Version) : IVersioned;
+    List<VariantDto> Variants, uint Version, string? Field1 = null, string? Field2 = null, string? Field3 = null) : IVersioned;
 
 public class ItemValidator : AbstractValidator<ItemDto>
 {
@@ -24,6 +24,9 @@ public class ItemValidator : AbstractValidator<ItemDto>
         RuleFor(x => x.UomId).GreaterThan(0).WithMessage("Choose a unit.");
         RuleFor(x => x.TaxGroupId).GreaterThan(0).WithMessage("Choose a tax group.");
         RuleFor(x => x.Variants).NotEmpty().WithMessage("Add at least one variant.");
+        RuleFor(x => x.Field1).MaximumLength(100);
+        RuleFor(x => x.Field2).MaximumLength(100);
+        RuleFor(x => x.Field3).MaximumLength(100);
         RuleForEach(x => x.Variants).ChildRules(v =>
         {
             v.RuleFor(x => x.SalePrice).GreaterThanOrEqualTo(0);
@@ -40,9 +43,10 @@ public class ItemService(IAppDbContext db, IEnumerable<IValidator<ItemDto>> v) :
         x.CategoryId, x.Category!.Name, x.BrandId, x.Brand != null ? x.Brand.Name : null, x.Material, x.HsnCode,
         x.UomId, x.Uom!.Code, x.TaxGroupId, x.TaxGroup!.Name, x.Kind, x.TrackLots, x.ReorderLevel, x.IsActive,
         x.Variants.OrderBy(v => v.Id).Select(v => new VariantDto(v.Id, v.Sku, v.Barcode, v.Size, v.Color, v.Mrp, v.SalePrice,
-            v.WholesalePrice, v.PurchasePrice, v.IsActive)).ToList(), x.Version);
+            v.WholesalePrice, v.PurchasePrice, v.IsActive)).ToList(), x.Version, x.Field1, x.Field2, x.Field3);
     protected override IQueryable<Item> Search(IQueryable<Item> q, string t) =>
         q.Where(x => EF.Functions.ILike(x.Name, $"%{t}%") || EF.Functions.ILike(x.Code, $"{t}%")
+                     || EF.Functions.ILike(x.Field1 ?? "", $"{t}%") || EF.Functions.ILike(x.Field2 ?? "", $"{t}%") || EF.Functions.ILike(x.Field3 ?? "", $"{t}%")
                      || x.Variants.Any(v => v.Barcode == t || EF.Functions.ILike(v.Sku, $"{t}%")));
     protected override IQueryable<Item> Order(IQueryable<Item> q) => q.OrderBy(x => x.Name);
 
@@ -68,6 +72,8 @@ public class ItemService(IAppDbContext db, IEnumerable<IValidator<ItemDto>> v) :
         e.Code = code;
         e.Name = d.Name.Trim();
         (e.Description, e.CategoryId, e.BrandId, e.Material, e.HsnCode) = (d.Description, d.CategoryId, d.BrandId, d.Material, d.HsnCode.Trim());
+        static string? Detail(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+        (e.Field1, e.Field2, e.Field3) = (Detail(d.Field1), Detail(d.Field2), Detail(d.Field3));
         (e.UomId, e.TaxGroupId, e.Kind, e.TrackLots, e.ReorderLevel, e.IsActive) = (d.UomId, d.TaxGroupId, d.Kind, d.TrackLots, d.ReorderLevel, d.IsActive);
 
         var combos = d.Variants.Select(x => $"{x.Size?.Trim().ToUpperInvariant()}|{x.Color?.Trim().ToUpperInvariant()}").ToList();
@@ -136,8 +142,10 @@ public partial class VariantService(IAppDbContext db)
         if (!string.IsNullOrWhiteSpace(term))
         {
             var t = term.Trim();
+            // Extra item details (e.g. a design number) are searchable from the start, like codes.
             q = q.Where(v => v.Barcode == t || EF.Functions.ILike(v.Sku, $"{t}%") || EF.Functions.ILike(v.Item!.Name, $"%{t}%")
-                             || EF.Functions.ILike(v.Item!.Code, $"{t}%"));
+                             || EF.Functions.ILike(v.Item!.Code, $"{t}%") || EF.Functions.ILike(v.Item.Field1 ?? "", $"{t}%")
+                             || EF.Functions.ILike(v.Item.Field2 ?? "", $"{t}%") || EF.Functions.ILike(v.Item.Field3 ?? "", $"{t}%"));
         }
         return await Infos(q.OrderBy(v => v.Item!.Name).ThenBy(v => v.Id)).Take(Math.Clamp(take, 1, 100)).ToListAsync(ct);
     }

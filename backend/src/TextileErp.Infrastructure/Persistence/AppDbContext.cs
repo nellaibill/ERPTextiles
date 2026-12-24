@@ -47,7 +47,12 @@ public partial class AppDbContext(DbContextOptions<AppDbContext> options, ICurre
 
     private static void ConfigureFoundation(ModelBuilder b)
     {
-        b.Entity<Company>();
+        b.Entity<Company>(e =>
+        {
+            e.Property(x => x.ItemField1).HasMaxLength(30);
+            e.Property(x => x.ItemField2).HasMaxLength(30);
+            e.Property(x => x.ItemField3).HasMaxLength(30);
+        });
         b.Entity<Branch>(e => e.HasIndex(x => x.Code).IsUnique());
         b.Entity<Location>(e =>
         {
