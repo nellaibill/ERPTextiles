@@ -101,7 +101,8 @@ export function AppLayout({ routePatterns }: { routePatterns: string[] }) {
         </Header>
         <Content className="app-content">
           <Suspense fallback={<Spin style={{ display: 'block', margin: 48 }} />}>
-            <Outlet />
+            {/* The server refuses everything else until the starting password is changed, so don't load the page yet. */}
+            {user.mustChangePassword ? null : <Outlet />}
           </Suspense>
         </Content>
       </Layout>

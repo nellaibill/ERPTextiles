@@ -52,9 +52,14 @@ app.UseRouting();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<PasswordChangeGate>();
 
-app.MapOpenApi();
-app.MapScalarApiReference("/api/docs");
+// The API reference is for developers. A shop's server doesn't show it to everyone on the network.
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+    app.MapScalarApiReference("/api/docs");
+}
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok", time = DateTime.UtcNow })).AllowAnonymous();
 app.MapControllers();
 // The React app handles every non-API route that is not a file (a missing /assets/x.js gets a 404, not the page).

@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using TextileErp.Application.Masters;
 using TextileErp.Application.Setup;
@@ -21,6 +22,8 @@ public sealed class ApiFixture : IAsyncLifetime
 {
     public static readonly string? Server = Environment.GetEnvironmentVariable("TEXTILE_ERP_TEST_DB");
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
+    /// <summary>The admin's own password, set at the start of the run in place of the starting one.</summary>
+    public const string AdminPassword = "Admin@2026";
 
     private readonly string database = $"textile_erp_test_{Guid.NewGuid():N}"[..32];
     private WebApplicationFactory<Program>? factory;
@@ -37,7 +40,12 @@ public sealed class ApiFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("Seed__DemoData", "false");
         factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.UseEnvironment("Development"));
         Client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("http://localhost/api/v1/") });
-        Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", await LoginAsync("admin", "Admin@123"));
+
+        // A fresh install's admin can do nothing but change the starting password, as the owner does at first sign-in.
+        using (var first = NewClient(await LoginAsync("admin", "Admin@123")))
+            await EnsureOk(await first.PostAsJsonAsync("auth/change-password",
+                new { currentPassword = "Admin@123", newPassword = AdminPassword }, Json));
+        Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", await LoginAsync("admin", AdminPassword));
 
         // First-run setup, as the owner does it: invoices cannot be posted until the company's state is known.
         var company = await GetAsync<CompanyDto>("admin/company");
@@ -56,6 +64,9 @@ public sealed class ApiFixture : IAsyncLifetime
         await using var cmd = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{database}\" WITH (FORCE)", c);
         await cmd.ExecuteNonQueryAsync();
     }
+
+    /// <summary>The running app's services, for calling an application service directly.</summary>
+    public IServiceScope Scope() => factory!.Services.CreateScope();
 
     public HttpClient NewClient(string? token = null)
     {

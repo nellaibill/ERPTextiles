@@ -52,6 +52,8 @@ public partial class AppDbContext
             e.Ignore(x => x.TaxAmount);
             e.HasIndex(x => new { x.BranchId, x.Type, x.Date });
             e.HasIndex(x => new { x.Type, x.DocNo });
+            // GST: a document number is used once only (drafts have none).
+            e.HasIndex(x => x.DocNo).IsUnique();
             e.HasIndex(x => x.PartyId);
             e.HasIndex(x => x.ShiftId);
             e.Property(x => x.AgentCommissionPercent).HasPrecision(5, 2);
@@ -90,7 +92,7 @@ public partial class AppDbContext
         b.Entity<Voucher>(e =>
         {
             e.HasIndex(x => new { x.BranchId, x.Type, x.Date });
-            e.HasIndex(x => x.DocNo);
+            e.HasIndex(x => x.DocNo).IsUnique();
             e.HasIndex(x => x.PartyId);
             e.HasOne(x => x.Party).WithMany().HasForeignKey(x => x.PartyId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<LedgerAccount>().WithMany().HasForeignKey(x => x.CashBankAccountId).OnDelete(DeleteBehavior.Restrict);
@@ -147,7 +149,7 @@ public partial class AppDbContext
         b.Entity<StockJournal>(e =>
         {
             e.HasIndex(x => new { x.BranchId, x.Kind, x.Date });
-            e.HasIndex(x => x.DocNo);
+            e.HasIndex(x => x.DocNo).IsUnique();
             e.HasOne(x => x.Location).WithMany().HasForeignKey(x => x.LocationId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.ToLocation).WithMany().HasForeignKey(x => x.ToLocationId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(x => x.Lines).WithOne().HasForeignKey(x => x.StockJournalId).OnDelete(DeleteBehavior.Cascade);

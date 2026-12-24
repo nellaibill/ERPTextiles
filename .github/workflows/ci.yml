@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      # A throwaway database server for the API tests. Each run creates its own database and drops it afterwards.
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEXTILE_ERP_TEST_DB: Host=localhost;Port=5432;Username=postgres;Password=ci-only-password
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore
+        working-directory: backend
+        run: dotnet restore TextileErp.slnx
+
+      - name: Build
+        working-directory: backend
+        run: dotnet build TextileErp.slnx --no-restore -c Release
+
+      - name: Check the database model matches the migrations
+        working-directory: backend
+        run: |
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes --project src/TextileErp.Infrastructure --startup-project src/TextileErp.Api --no-build --configuration Release
+
+      - name: Test (unit and API tests against PostgreSQL)
+        working-directory: backend
+        run: dotnet test TextileErp.slnx --no-build -c Release
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check and build
+        run: npm run build

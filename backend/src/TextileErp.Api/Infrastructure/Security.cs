@@ -50,6 +50,8 @@ public class TokenService(JwtOptions options, SymmetricSecurityKey key) : IToken
         };
         var perms = role.Permissions.Contains(Permissions.All) ? [Permissions.All] : role.Permissions;
         claims.AddRange(perms.Select(p => new Claim("perm", p)));
+        // Checked by PasswordChangeGate: until the starting password is changed, only the sign-in endpoints work.
+        if (user.MustChangePassword) claims.Add(new Claim(PasswordChangeGate.ClaimType, PasswordChangeGate.Pending));
 
         var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {

@@ -1864,6 +1864,7 @@ namespace TextileErp.Infrastructure.Persistence.Migrations
                         .HasName("pk_stock_journals");
 
                     b.HasIndex("DocNo")
+                        .IsUnique()
                         .HasDatabaseName("ix_stock_journals_doc_no");
 
                     b.HasIndex("LocationId")
@@ -2345,6 +2346,10 @@ namespace TextileErp.Infrastructure.Persistence.Migrations
                     b.HasIndex("AgentId")
                         .HasDatabaseName("ix_trade_documents_agent_id");
 
+                    b.HasIndex("DocNo")
+                        .IsUnique()
+                        .HasDatabaseName("ix_trade_documents_doc_no");
+
                     b.HasIndex("LocationId")
                         .HasDatabaseName("ix_trade_documents_location_id");
 
@@ -2755,6 +2760,7 @@ namespace TextileErp.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_vouchers_cash_bank_account_id");
 
                     b.HasIndex("DocNo")
+                        .IsUnique()
                         .HasDatabaseName("ix_vouchers_doc_no");
 
                     b.HasIndex("PartyId")

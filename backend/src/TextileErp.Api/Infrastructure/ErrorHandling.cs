@@ -22,6 +22,9 @@ public class AppExceptionHandler(IProblemDetailsService problems, ILogger<AppExc
             AuthException a => (401, a.Message, null),
             ForbiddenException f => (403, f.Message, null),
             DbUpdateConcurrencyException => (409, "Someone else changed this record. Reload it and try again.", null),
+            DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } dup }
+                when dup.ConstraintName?.EndsWith("_doc_no") == true =>
+                (409, "This document number is already used. Give each series its own prefix in Admin → Number series, then post again.", null),
             DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } pg } =>
                 (409, $"A record with the same value already exists ({pg.ConstraintName}).", null),
             DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation } } =>

@@ -37,23 +37,65 @@ public record NumberSeriesUpdate(string Prefix, long NextNumber, int Padding);
 
 public class NumberSeriesService(IAppDbContext db)
 {
+    /// <summary>GST (CGST Rules, rule 46) allows an invoice number of at most 16 characters. Every series keeps to it.</summary>
+    public const int MaxLength = 16;
+
+    /// <summary>PREFIX/FY/00001, e.g. SI/26-27/00042.</summary>
+    public static string Format(string prefix, string fyCode, long number, int padding) =>
+        $"{prefix}/{fyCode}/{number.ToString().PadLeft(padding, '0')}";
+
     /// <summary>
     /// Takes the next number atomically (safe with many counters billing at once).
-    /// Format: PREFIX/FY/00001, e.g. SI/26-27/00042.
+    /// Format: PREFIX/FY/00001, e.g. SI/26-27/00042. Never longer than 16 characters.
     /// </summary>
     public async Task<string> NextAsync(string docCode, long branchId, FinancialYear fy, CancellationToken ct)
     {
+        static (long Number, string Prefix, int Padding) Read(System.Data.Common.DbDataReader r) =>
+            (r.GetInt64(0), r.GetString(1), r.GetInt32(2));
+
         var rows = await db.QueryAsync(
             """
-            INSERT INTO number_series (branch_id, financial_year_id, doc_code, prefix, next_number, padding)
-            VALUES ($1, $2, $3, $3, 2, 5)
-            ON CONFLICT (branch_id, financial_year_id, doc_code)
-            DO UPDATE SET next_number = number_series.next_number + 1
+            UPDATE number_series SET next_number = next_number + 1
+            WHERE branch_id = $1 AND financial_year_id = $2 AND doc_code = $3
             RETURNING next_number - 1, prefix, padding
             """,
-            r => (Number: r.GetInt64(0), Prefix: r.GetString(1), Padding: r.GetInt32(2)), ct, branchId, fy.Id, docCode);
+            Read, ct, branchId, fy.Id, docCode);
+        if (rows.Count == 0)
+        {
+            // First document of this kind for the branch and year. Another counter may start the same series at the
+            // same moment, so the insert still falls back to taking the next number.
+            var (defaultPrefix, defaultPadding) = await DefaultsAsync(docCode, branchId, fy, ct);
+            rows = await db.QueryAsync(
+                """
+                INSERT INTO number_series (branch_id, financial_year_id, doc_code, prefix, next_number, padding)
+                VALUES ($1, $2, $3, $4, 2, $5)
+                ON CONFLICT (branch_id, financial_year_id, doc_code)
+                DO UPDATE SET next_number = number_series.next_number + 1
+                RETURNING next_number - 1, prefix, padding
+                """,
+                Read, ct, branchId, fy.Id, docCode, defaultPrefix, defaultPadding);
+        }
+
         var (number, prefix, padding) = rows[0];
-        return $"{prefix}/{fy.Code}/{number.ToString().PadLeft(padding, '0')}";
+        var docNo = Format(prefix, fy.Code, number, padding);
+        if (docNo.Length > MaxLength)
+            throw new DomainException(
+                $"The next number, {docNo}, is longer than the 16 characters GST allows. " +
+                $"Shorten the prefix or the padding of the {docCode} series in Admin → Number series.");
+        return docNo;
+    }
+
+    /// <summary>
+    /// The first branch uses the document code as the prefix (SI/26-27/00001). Every other branch adds its position,
+    /// so two branches never issue the same number under one GSTIN (SI2/26-27/00001). Padding shrinks if needed to stay
+    /// within 16 characters.
+    /// </summary>
+    private async Task<(string Prefix, int Padding)> DefaultsAsync(string docCode, long branchId, FinancialYear fy, CancellationToken ct)
+    {
+        var position = await db.Set<Branch>().CountAsync(b => b.Id < branchId, ct) + 1;
+        var prefix = position == 1 ? docCode : $"{docCode}{position}";
+        var padding = Math.Clamp(MaxLength - (prefix.Length + fy.Code.Length + 2), 3, 5);
+        return (prefix, padding);
     }
 
     public Task<List<NumberSeriesDto>> ListAsync(CancellationToken ct) =>
@@ -66,9 +108,27 @@ public class NumberSeriesService(IAppDbContext db)
     public async Task UpdateAsync(long id, NumberSeriesUpdate dto, CancellationToken ct)
     {
         var s = await db.Set<NumberSeries>().FindAsync([id], ct) ?? throw new NotFoundException("Number series", id);
-        if (string.IsNullOrWhiteSpace(dto.Prefix) || dto.Prefix.Length > 8) throw new DomainException("Prefix must be 1 to 8 characters.");
+        var prefix = (dto.Prefix ?? "").Trim().ToUpperInvariant();
+        if (prefix.Length is < 1 or > 8 || !prefix.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'))
+            throw new DomainException("Prefix must be 1 to 8 letters or digits (a hyphen is allowed).");
         if (dto.NextNumber < 1 || dto.Padding is < 1 or > 8) throw new DomainException("Invalid next number or padding.");
-        s.Prefix = dto.Prefix.Trim().ToUpperInvariant();
+        if (dto.NextNumber < s.NextNumber)
+            throw new DomainException(
+                $"The next number can't go back to {dto.NextNumber}: numbers up to {s.NextNumber - 1} are already used, " +
+                "and GST needs each number used only once.");
+
+        var fy = await db.Set<FinancialYear>().AsNoTracking().FirstAsync(f => f.Id == s.FinancialYearId, ct);
+        var sample = NumberSeriesService.Format(prefix, fy.Code, dto.NextNumber, dto.Padding);
+        if (sample.Length > NumberSeriesService.MaxLength)
+            throw new DomainException(
+                $"{sample} is {sample.Length} characters, and GST allows at most {NumberSeriesService.MaxLength}. " +
+                "Use a shorter prefix or less padding.");
+        if (await db.Set<NumberSeries>().AnyAsync(x => x.Id != s.Id && x.FinancialYearId == s.FinancialYearId && x.Prefix == prefix, ct))
+            throw new DomainException(
+                $"Prefix {prefix} is already used by another series this year. Each series needs its own prefix, " +
+                "so no two documents get the same number.");
+
+        s.Prefix = prefix;
         s.NextNumber = dto.NextNumber;
         s.Padding = dto.Padding;
         await db.SaveChangesAsync(ct);
