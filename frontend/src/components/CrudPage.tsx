@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { App, Button, Card, Flex, Form, Input, Modal, Popconfirm, Segmented, Space, Table, Tag } from 'antd'
+import { App, Button, Card, Flex, Form, Input, Modal, Popconfirm, Segmented, Space, Table, Tag, type FormInstance } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -26,11 +26,13 @@ export type CrudPageProps<T extends { id: number }> = {
   toolbar?: ReactNode
   activeFilter?: boolean
   canDelete?: boolean
+  /** Called as the user changes the form, e.g. to fill in fields from another choice. */
+  onValuesChange?: (changed: Record<string, any>, form: FormInstance) => void
 }
 
 /** A complete master-data screen: search, paged table, create/edit modal and delete. */
 export function CrudPage<T extends { id: number }>(props: CrudPageProps<T>) {
-  const { title, singular = title.replace(/s$/, '').toLowerCase(), url, columns, fields, defaults, editPerm, modalWidth = 720, toForm, fromForm, rowActions, toolbar, activeFilter, canDelete = true } = props
+  const { title, singular = title.replace(/s$/, '').toLowerCase(), url, columns, fields, defaults, editPerm, modalWidth = 720, toForm, fromForm, rowActions, toolbar, activeFilter, canDelete = true, onValuesChange } = props
   const { message } = App.useApp()
   const can = useCan()
   const qc = useQueryClient()
@@ -169,7 +171,7 @@ export function CrudPage<T extends { id: number }>(props: CrudPageProps<T>) {
         destroyOnHidden
         forceRender
       >
-        <Form form={form} layout="vertical" requiredMark="optional">
+        <Form form={form} layout="vertical" requiredMark="optional" onValuesChange={onValuesChange && ((changed) => onValuesChange(changed, form))}>
           <FieldGrid fields={fields} form={form} isNew={!editing} />
         </Form>
       </Modal>

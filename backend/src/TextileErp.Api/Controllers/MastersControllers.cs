@@ -68,6 +68,17 @@ public class VariantsController(VariantService variants, ICurrentUser user) : Ap
         user.Require(Permissions.MastersView);
         return variants.GetAsync(id, ct);
     }
+
+    /// <summary>Several variants at once, e.g. "ids=4,7,9": price tags for a whole entry, or the sizes of an item just added.</summary>
+    [HttpGet("by-ids")]
+    public Task<List<VariantInfo>> ByIds([FromQuery] string? ids, CancellationToken ct)
+    {
+        user.Require(Permissions.MastersView);
+        var list = (ids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(s => long.TryParse(s, out var id) ? id : 0).Where(id => id > 0).Distinct().ToList();
+        if (list.Count > 1000) throw new DomainException("Ask for at most 1,000 items at a time.");
+        return variants.GetManyAsync(list, ct);
+    }
 }
 
 [Route("api/v1/admin/company")]

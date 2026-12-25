@@ -11,8 +11,9 @@ Ask the shop for these a few days before, so the visit is spent testing, not col
       owner's WhatsApp number, and the invoice footer they want.
 - [ ] Number of counters, and the make and model of every printer: counter receipt printer (80 or 58 mm roll), A4 or A5
       printer for wholesale invoices, barcode label printer (50 × 25 mm labels) or A4 sticker sheets, barcode scanner.
-- [ ] Item list in Excel (or their old software's export), a stock count for opening stock with cost prices, and what
-      each customer and supplier owes on the go-live date.
+- [ ] Item list in Excel if they have one (or their old software's export), a stock count for opening stock with cost
+      prices, and what each customer and supplier owes on the go-live date. Most new shops have no list: that is fine,
+      the items are typed in while the stock is counted (section 6).
 - [ ] A UPS for the server, and a USB drive or external disk that stays with the owner for backup copies.
 
 On the developer PC:
@@ -75,8 +76,17 @@ The receipt printer must be that PC's default printer.
 
 ## 6. Load the real data
 
-- [ ] Items and opening stock from Excel (DEPLOYMENT.md section 5). The cost price on each opening-stock row becomes
-      that item's average cost, so get it right.
+The dashboard's **Getting started** list shows the owner what is done and what is next, until the first bill.
+
+- [ ] **No item list (most new shops):** count the shop shelf by shelf in **Inventory → Opening stock → New**. An item
+      not in the list yet is added with **New item** on the same screen: name, category (the HSN code and GST fill in
+      from another item of that category), the sizes and colours (**Generate variants**), then the quantity in hand,
+      cost and prices of each size. **Save and add another** keeps the category, HSN and GST for the next item.
+- [ ] **Or, with a list in Excel:** items and opening stock from Excel (DEPLOYMENT.md section 5).
+- [ ] Either way, the cost price on each opening-stock line becomes that item's average cost, so get it right.
+- [ ] **Price tags** on the opening stock prints one barcode tag per piece (fabric sold by length is left out; rolls
+      get roll labels). Tag every piece before the first bill. Goods bought later get theirs from **Price tags** on the
+      goods receipt or purchase invoice.
 - [ ] Customer and supplier opening balances.
 - [ ] **Reports → Stock summary** total and the debtors and creditors totals agree with the owner's figures.
 

@@ -87,7 +87,7 @@ public partial class DataSeeder(IAppDbContext db, IPasswordHasher<User> hasher, 
     private async Task SeedFoundationAsync(string adminPassword, CancellationToken ct)
     {
         if (!await db.Set<Company>().AnyAsync(ct))
-            db.Set<Company>().Add(new Company { Name = "My Textiles", RoundOffTotals = true, PosPriceIncludesTax = true });
+            db.Set<Company>().Add(new Company { Name = GettingStartedService.PlaceholderShopName, RoundOffTotals = true, PosPriceIncludesTax = true });
 
         var branch = await db.Set<Branch>().OrderBy(b => b.Id).FirstOrDefaultAsync(ct);
         if (branch is null)

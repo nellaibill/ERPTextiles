@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { App, Button, Card, Col, DatePicker, Flex, Input, InputNumber, Modal, Popconfirm, Row, Space, Table, Typography } from 'antd'
-import { DeleteOutlined, PlusOutlined, PrinterOutlined } from '@ant-design/icons'
+import { DeleteOutlined, PlusOutlined, PrinterOutlined, TagsOutlined } from '@ant-design/icons'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useNavigate, useParams } from 'react-router'
@@ -13,7 +13,8 @@ import { LotSelect } from '../../components/LotSelect'
 import { VariantPicker, type VariantInfo } from '../../components/VariantPicker'
 import { date, money, qty } from '../../lib/format'
 import { useCompany } from '../admin/CompanyPage'
-import { LabelSheet, type LabelRow } from './LabelsPage'
+import { NewItemButton, type NewItemLine } from '../masters/NewItemModal'
+import { LabelSheet, priceTags, type LabelRow } from './LabelsPage'
 
 type Kind = 'Opening' | 'Adjustment' | 'Transfer' | 'StockCount'
 const titles: Record<Kind, string> = { Opening: 'Opening stock', Adjustment: 'Stock adjustments', Transfer: 'Stock transfers', StockCount: 'Physical stock counts' }
@@ -100,6 +101,15 @@ function JournalEditor({ kind, id }: { kind: Kind; id: number }) {
     })
   }
 
+  /** An item added from here, with the quantity counted of each size: one line per size, at its cost. */
+  const addNewItem = (added: NewItemLine[]) =>
+    setDoc((cur) => cur && {
+      ...cur,
+      lines: [...cur.lines, ...added.map(({ variant: v, qty: q }) => ({
+        key: newKey(), id: 0, variantId: v.variantId, variantName: v.name, sku: v.sku, uom: v.uom, trackLots: v.trackLots, qty: q, rate: v.purchasePrice,
+      }))],
+    })
+
   const save = async (): Promise<Journal | undefined> => {
     setBusy(true)
     try {
@@ -162,6 +172,14 @@ function JournalEditor({ kind, id }: { kind: Kind; id: number }) {
           {doc.status === 'Draft' && doc.id > 0 && can(P.InventoryEdit) && <Popconfirm title="Delete this draft?" onConfirm={remove}><Button danger>Delete</Button></Popconfirm>}
           {editable && <Button onClick={save} loading={busy}>Save draft</Button>}
           {editable && can(P.InventoryPost) && <Button type="primary" onClick={post} disabled={!doc.lines.length}>Post</Button>}
+          {kind === 'Opening' && doc.lines.some((l) => l.qty > 0) && (
+            // A draft is saved first, so nothing typed is lost on the way to the labels page.
+            <Button icon={<TagsOutlined />} title="A barcode price tag for every piece" loading={busy}
+              onClick={async () => {
+                const d = editable ? await save() : doc
+                if (d) nav('/inventory/labels', { state: priceTags(d.lines, d.docNo ?? 'this opening stock') })
+              }}>Price tags</Button>
+          )}
           {doc.status === 'Posted' && rollLabels.length > 0 && <Button icon={<PrinterOutlined />} onClick={() => setLabelsOpen(true)}>Roll labels</Button>}
           {doc.status === 'Posted' && can(P.InventoryPost) && <Popconfirm title="Cancel and reverse the stock?" onConfirm={cancel}><Button danger>Cancel entry</Button></Popconfirm>}
         </Space>
@@ -193,6 +211,7 @@ function JournalEditor({ kind, id }: { kind: Kind; id: number }) {
         <Flex gap={8} style={{ marginBottom: 8 }}>
           <ScanBox locationId={kind === 'Opening' ? undefined : doc.locationId} onScan={addVariant} style={{ width: 300 }} autoFocus />
           <VariantPicker locationId={kind === 'Opening' ? undefined : doc.locationId} onSelect={addVariant} style={{ width: 460 }} />
+          {kind === 'Opening' && <NewItemButton qtyLabel="Qty in hand" onAdded={addNewItem} />}
         </Flex>
       )}
 

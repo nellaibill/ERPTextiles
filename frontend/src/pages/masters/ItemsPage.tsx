@@ -2,21 +2,47 @@ import { useState } from 'react'
 import { Button, Col, Form, Input, InputNumber, Row, Select, Space, Switch, Tag, Typography, type FormInstance } from 'antd'
 import { DeleteOutlined, PlusOutlined, ThunderboltOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router'
+import { api, type Paged } from '../../api/client'
 import { P } from '../../auth/store'
 import { activeTag, CrudPage } from '../../components/CrudPage'
+import type { Field } from '../../components/forms'
 import { money } from '../../lib/format'
-import { useCompany } from '../admin/CompanyPage'
+import { useCompany, type Company } from '../admin/CompanyPage'
 
-type Variant = { id: number; sku?: string; barcode?: string; size?: string; color?: string; mrp: number; salePrice: number; wholesalePrice: number; purchasePrice: number; isActive: boolean }
-type Item = {
-  id: number; code: string; name: string; categoryName?: string; brandName?: string; hsnCode: string; uomCode?: string
-  taxGroupName?: string; kind: string; trackLots: boolean; isActive: boolean; variants: Variant[]
+export type Variant = {
+  id: number; sku?: string; barcode?: string; size?: string; color?: string; mrp: number; salePrice: number; wholesalePrice: number; purchasePrice: number; isActive: boolean
+  /** Only on the quick "new item" form: how many are in hand now. Not sent to the server. */
+  qty?: number
+}
+export type Item = {
+  id: number; code: string; name: string; categoryId: number; categoryName?: string; brandName?: string; hsnCode: string; uomId: number; uomCode?: string
+  taxGroupId: number; taxGroupName?: string; kind: string; trackLots: boolean; isActive: boolean; variants: Variant[]
   field1?: string | null; field2?: string | null; field3?: string | null
 }
 
-const blankVariant = (p?: Partial<Variant>): Variant => ({ id: 0, mrp: 0, salePrice: 0, wholesalePrice: 0, purchasePrice: 0, isActive: true, ...p })
+export const blankVariant = (p?: Partial<Variant>): Variant => ({ id: 0, mrp: 0, salePrice: 0, wholesalePrice: 0, purchasePrice: 0, isActive: true, ...p })
 
-function VariantsEditor({ form }: { form: FormInstance }) {
+/**
+ * Choosing a category fills the HSN code, unit and GST from another item of that category, when they are still
+ * blank: most items of one category share them, so a new shop types them once, not for every item.
+ */
+export async function fillFromCategory(changed: Record<string, any>, form: FormInstance) {
+  const categoryId = changed.categoryId
+  if (!categoryId) return
+  const blank = (n: string) => { const v = form.getFieldValue(n); return v == null || v === '' }
+  if (!['hsnCode', 'uomId', 'taxGroupId'].some(blank)) return
+  const like = (await api.get<Paged<Item>>('/masters/items', { type: categoryId, pageSize: 1, active: true })).items[0]
+  if (!like || form.getFieldValue('categoryId') !== categoryId) return
+  const patch: Record<string, unknown> = {}
+  if (blank('hsnCode')) patch.hsnCode = like.hsnCode
+  if (blank('uomId')) patch.uomId = like.uomId
+  if (blank('taxGroupId')) patch.taxGroupId = like.taxGroupId
+  if (!form.isFieldTouched('kind')) { patch.kind = like.kind; patch.trackLots = like.trackLots }
+  form.setFieldsValue(patch)
+}
+
+export function VariantsEditor({ form, qtyLabel }: { form: FormInstance; qtyLabel?: string }) {
+  const kind = Form.useWatch('kind', form)
   const [sizes, setSizes] = useState<string[]>([])
   const [colors, setColors] = useState<string[]>([])
 
@@ -58,7 +84,7 @@ function VariantsEditor({ form }: { form: FormInstance }) {
             <table className="variants-grid" style={{ borderCollapse: 'collapse', width: '100%' }}>
               <thead>
                 <tr style={{ textAlign: 'left', fontSize: 12, color: '#666' }}>
-                  <th>Size</th><th>Colour</th><th>SKU</th><th>Barcode</th><th>MRP</th><th>Sale price</th><th>Wholesale</th><th>Cost</th><th>Active</th><th />
+                  <th>Size</th><th>Colour</th>{qtyLabel && <th>{qtyLabel}</th>}<th>SKU</th><th>Barcode</th><th>MRP</th><th>Sale price</th><th>Wholesale</th><th>Cost</th><th>Active</th><th />
                 </tr>
               </thead>
               <tbody>
@@ -66,6 +92,9 @@ function VariantsEditor({ form }: { form: FormInstance }) {
                   <tr key={f.key}>
                     <td><Form.Item name={[f.name, 'size']} noStyle><Input size="small" style={{ width: 70 }} /></Form.Item></td>
                     <td><Form.Item name={[f.name, 'color']} noStyle><Input size="small" style={{ width: 100 }} /></Form.Item></td>
+                    {qtyLabel && (
+                      <td><Form.Item name={[f.name, 'qty']} noStyle><InputNumber size="small" min={0} precision={kind === 'Fabric' ? 2 : 0} style={{ width: 80 }} aria-label={qtyLabel} /></Form.Item></td>
+                    )}
                     <td><Form.Item name={[f.name, 'sku']} noStyle><Input size="small" placeholder="auto" style={{ width: 150 }} /></Form.Item></td>
                     <td><Form.Item name={[f.name, 'barcode']} noStyle><Input size="small" placeholder="auto" style={{ width: 110 }} /></Form.Item></td>
                     <td>{num([f.name, 'mrp'])}</td>
@@ -130,33 +159,39 @@ export function ItemsPage() {
         },
         { title: 'Status', dataIndex: 'isActive', render: activeTag, width: 90 },
       ]}
-      fields={[
-        { name: 'name', label: 'Item name', required: true, span: 12 },
-        { name: 'code', label: 'Code', span: 6, extra: 'Blank = automatic' },
-        { name: 'kind', label: 'Sold as', type: 'select', span: 6, required: true, options: [
-          { value: 'Piece', label: 'Pieces (saree, dhoti, garment)' }, { value: 'Fabric', label: 'Fabric by length' }] },
-        { name: 'categoryId', label: 'Category', type: 'entity', url: '/masters/categories', required: true, span: 6 },
-        { name: 'brandId', label: 'Brand', type: 'entity', url: '/masters/brands', span: 6 },
-        { name: 'material', label: 'Material', span: 6, placeholder: 'Cotton, silk, polyester…' },
-        { name: 'hsnCode', label: 'HSN code', required: true, span: 6 },
-        { name: 'uomId', label: 'Unit', type: 'entity', url: '/masters/uoms', labelOf: (r) => `${r.code} - ${r.name}`, required: true, span: 6 },
-        { name: 'taxGroupId', label: 'GST', type: 'entity', url: '/masters/tax-groups', required: true, span: 6 },
-        { name: 'reorderLevel', label: 'Reorder level', type: 'number', min: 0, precision: 3, span: 6 },
-        {
-          name: 'flags', label: 'Options', type: 'custom', span: 6,
-          render: () => (
-            <Row gutter={8}>
-              <Col><Form.Item name="trackLots" valuePropName="checked" noStyle><Switch size="small" /></Form.Item> <span style={{ marginRight: 12 }}>Track rolls / lots</span></Col>
-              <Col><Form.Item name="isActive" valuePropName="checked" noStyle><Switch size="small" /></Form.Item> Active</Col>
-            </Row>
-          ),
-        },
-        // The shop's own extra details, named in Company & settings.
-        ...(['itemField1', 'itemField2', 'itemField3'] as const).flatMap((k, i) => company?.[k]
-          ? [{ name: `field${i + 1}`, label: company[k]!, span: 6, maxLength: 100 }] : []),
-        { name: 'description', label: 'Description', type: 'textarea', span: 24 },
-        { name: 'variants', label: 'Sizes, colours and prices', type: 'custom', span: 24, render: (form) => <VariantsEditor form={form} /> },
-      ]}
+      fields={itemFields(company)}
+      onValuesChange={fillFromCategory}
     />
   )
+}
+
+/** The item form's fields; with qtyLabel, the sizes grid also asks how many are in hand (quick entry from stock screens). */
+export function itemFields(company: Company | undefined, qtyLabel?: string): Field[] {
+  return [
+    { name: 'name', label: 'Item name', required: true, span: 12 },
+    { name: 'code', label: 'Code', span: 6, extra: 'Blank = automatic' },
+    { name: 'kind', label: 'Sold as', type: 'select', span: 6, required: true, options: [
+      { value: 'Piece', label: 'Pieces (saree, dhoti, garment)' }, { value: 'Fabric', label: 'Fabric by length' }] },
+    { name: 'categoryId', label: 'Category', type: 'entity', url: '/masters/categories', required: true, span: 6 },
+    { name: 'brandId', label: 'Brand', type: 'entity', url: '/masters/brands', span: 6 },
+    { name: 'material', label: 'Material', span: 6, placeholder: 'Cotton, silk, polyester…' },
+    { name: 'hsnCode', label: 'HSN code', required: true, span: 6 },
+    { name: 'uomId', label: 'Unit', type: 'entity', url: '/masters/uoms', labelOf: (r) => `${r.code} - ${r.name}`, required: true, span: 6 },
+    { name: 'taxGroupId', label: 'GST', type: 'entity', url: '/masters/tax-groups', required: true, span: 6 },
+    { name: 'reorderLevel', label: 'Reorder level', type: 'number', min: 0, precision: 3, span: 6 },
+    {
+      name: 'flags', label: 'Options', type: 'custom', span: 6,
+      render: () => (
+        <Row gutter={8}>
+          <Col><Form.Item name="trackLots" valuePropName="checked" noStyle><Switch size="small" /></Form.Item> <span style={{ marginRight: 12 }}>Track rolls / lots</span></Col>
+          <Col><Form.Item name="isActive" valuePropName="checked" noStyle><Switch size="small" /></Form.Item> Active</Col>
+        </Row>
+      ),
+    },
+    // The shop's own extra details, named in Company & settings.
+    ...(['itemField1', 'itemField2', 'itemField3'] as const).flatMap((k, i) => company?.[k]
+      ? [{ name: `field${i + 1}`, label: company[k]!, span: 6, maxLength: 100 }] : []),
+    { name: 'description', label: 'Description', type: 'textarea', span: 24 },
+    { name: 'variants', label: 'Sizes, colours and prices', type: 'custom', span: 24, render: (form) => <VariantsEditor form={form} qtyLabel={qtyLabel} /> },
+  ]
 }

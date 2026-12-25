@@ -30,8 +30,17 @@ public class RolesController(RoleService s, ICurrentUser u) : CrudController<Rol
 }
 
 [Route("api/v1/admin")]
-public class SetupController(IAppDbContext db, ICurrentUser user, FinancialYearService years, NumberSeriesService series) : ApiController
+public class SetupController(IAppDbContext db, ICurrentUser user, FinancialYearService years, NumberSeriesService series,
+    GettingStartedService gettingStarted) : ApiController
 {
+    /// <summary>How far a new shop has got towards its first bill (the dashboard's checklist).</summary>
+    [HttpGet("getting-started")]
+    public Task<GettingStartedDto> GettingStarted(CancellationToken ct)
+    {
+        user.Require(Permissions.AdminSettings);
+        return gettingStarted.GetAsync(ct);
+    }
+
     [HttpGet("financial-years")]
     public Task<List<FinancialYear>> FinancialYears(CancellationToken ct) => years.ListAsync(ct);
 

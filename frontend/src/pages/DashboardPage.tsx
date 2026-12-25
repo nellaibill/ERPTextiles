@@ -9,6 +9,7 @@ import { P, useAuth, useCan } from '../auth/store'
 import { change, inrCompact, Legend, RankedBars, StackedColumns, StatTile, viz, type Series } from '../components/charts'
 import { money, qty } from '../lib/format'
 import { DaySummaryButton } from './DaySummary'
+import { GettingStarted } from './GettingStarted'
 
 type NameAmount = { name: string; amount: number; qty: number; count: number }
 type Dashboard = {
@@ -65,7 +66,7 @@ export function DashboardPage() {
         </Space>
       </Flex>
 
-      <SetupReminder />
+      <GettingStarted fallback={<SetupReminder />} />
 
       {nothing && <Card><Empty description="Nothing to show for your role yet." /></Card>}
 

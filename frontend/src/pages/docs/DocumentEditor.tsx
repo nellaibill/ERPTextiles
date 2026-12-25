@@ -17,7 +17,8 @@ import { VariantPicker, type VariantInfo } from '../../components/VariantPicker'
 import { date, dateTime, money, qty } from '../../lib/format'
 import { stateName } from '../../lib/states'
 import { useCompany } from '../admin/CompanyPage'
-import { LabelSheet, type LabelRow } from '../inventory/LabelsPage'
+import { LabelSheet, priceTags, type LabelRow } from '../inventory/LabelsPage'
+import { NewItemButton, type NewItemLine } from '../masters/NewItemModal'
 import { docMeta, editorKey, lineValue, refusesZeroLines, zeroLines, zeroLinesText, type DocType, type TradeDoc, type TradeLine } from './docMeta'
 import { PrintModal } from './DocumentPrint'
 import { EwayBillButton, EwayBillWarning, ProfitLine, WhatsAppBillButton } from './BillExtras'
@@ -138,6 +139,16 @@ export function DocumentEditor({ type, id, fromId }: { type: DocType; id: number
     })
   }
 
+  /** Items added from a purchase, with the quantity of each size received: one line per size at the cost typed. */
+  const addNewItem = (added: NewItemLine[]) =>
+    setDoc((cur) => cur && {
+      ...cur,
+      lines: [...cur.lines, ...added.map(({ variant: v, qty: q }) => ({
+        key: newKey(), id: 0, variantId: v.variantId, description: v.name, sku: v.sku, hsnCode: v.hsnCode, uom: v.uom, trackLots: v.trackLots,
+        qty: q, rate: v.purchasePrice, discountPercent: 0, discountAmount: 0, taxableAmount: 0, taxRate: 0, cgst: 0, sgst: 0, igst: 0, lineTotal: 0,
+      }))],
+    })
+
   const afterChange = (d: TradeDoc) => {
     setDoc(withKeys(d))
     qc.invalidateQueries({ queryKey: ['docs'] })
@@ -232,6 +243,14 @@ export function DocumentEditor({ type, id, fromId }: { type: DocType; id: number
           <Button onClick={() => nav(`/docs/${type}`)}>Back</Button>
           {doc.status === 'Draft' && doc.id > 0 && can(meta.perms.edit) && <Popconfirm title="Delete this draft?" onConfirm={remove}><Button danger>Delete</Button></Popconfirm>}
           <Button icon={<PrinterOutlined />} onClick={() => setPrintOpen(true)} disabled={!doc.lines.length}>Print</Button>
+          {meta.purchase && meta.stock > 0 && doc.status !== 'Cancelled' && doc.lines.some((l) => l.qty > 0) && (
+            // A draft is saved first, so nothing typed is lost on the way to the labels page.
+            <Button icon={<TagsOutlined />} title="A barcode price tag for every piece received" loading={busy}
+              onClick={async () => {
+                const d = editable ? await save() : doc
+                if (d) nav('/inventory/labels', { state: priceTags(d.lines, d.docNo ?? `this ${meta.title.toLowerCase()}`) })
+              }}>Price tags</Button>
+          )}
           {rollLabels.length > 0 && doc.status === 'Posted' && <Button icon={<TagsOutlined />} onClick={() => setLabelsOpen(true)}>Roll labels</Button>}
           <WhatsAppBillButton doc={doc} shopName={company?.name} />
           <EwayBillButton doc={doc} onChanged={() => api.get<TradeDoc>(`/docs/${doc.id}`).then((d) => setDoc(withKeys(d)))} />
@@ -344,6 +363,7 @@ export function DocumentEditor({ type, id, fromId }: { type: DocType; id: number
               placeholder="Scan barcode and press Enter (F2)" />
           </span>
           <VariantPicker locationId={outgoing ? doc.locationId : undefined} onSelect={addVariant} style={{ width: 440 }} placeholder="Search item by name, code or SKU" />
+          {meta.purchase && meta.stock >= 0 && <NewItemButton qtyLabel={type === 'PurchaseOrder' ? 'Qty ordered' : 'Qty received'} onAdded={addNewItem} />}
           {previewError && doc.lines.length > 0 && <Typography.Text type="warning">{previewError}</Typography.Text>}
         </Flex>
       )}
