@@ -7,7 +7,7 @@ using K = AllBiz.Licensing.LicencePlans.Keys;
 namespace TextileErp.Tests.Unit;
 
 /// <summary>
-/// The licence core shared by the three shop apps: signature checking, plan gates, limits, expiry and the trial.
+/// The licence core shared by the shop apps and AllBiz Staff: signature checking, plan gates, limits, expiry and the trial.
 /// (The same tests run in ERPMobileShop and ERPRestaurant against their copies of the core.)
 /// </summary>
 public class LicenceCoreTests : IDisposable
@@ -154,6 +154,10 @@ public class LicenceCoreTests : IDisposable
         Assert.Null(LicencePlans.DefaultLimits(Editions.Mobile, LicenceTier.Platinum).Branches);
         Assert.Equal(3, LicencePlans.DefaultLimits(Editions.Restaurant, LicenceTier.Silver).Logins);
         Assert.Equal(10, LicencePlans.DefaultLimits(Editions.Restaurant, LicenceTier.Gold).Devices);
+        Assert.Equal(25, LicencePlans.DefaultLimits(Editions.Staff, LicenceTier.Silver).Staff);
+        Assert.Equal(50, LicencePlans.DefaultLimits(Editions.Staff, LicenceTier.Gold).Staff);
+        Assert.Equal("Attendance + payroll", LicencePlans.TierName(Editions.Staff, LicenceTier.Gold));
+        Assert.Equal("Gold", LicencePlans.TierName(Edition, LicenceTier.Gold));
     }
 
     // ------------------------------------------------------------------ development, trial, expiry, machine

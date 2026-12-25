@@ -160,6 +160,22 @@ public sealed class LicenceService
         get { Prune(); return devices.Count; }
     }
 
+    /// <summary>
+    /// AllBiz Staff: why one more working employee can't be added (or one who left brought back), or null when there is
+    /// room. <paramref name="workingStaff"/> is how many are marked as working now. Nothing else is ever refused for
+    /// being over: punches and attendance keep working for everyone already added.
+    /// </summary>
+    public string? StaffRefusal(int workingStaff)
+    {
+        var s = Current;
+        return s.Limits.Staff is { } max && workingStaff >= max ? LicenceText.StaffRefused(s, max) : null;
+    }
+
+    public void RequireRoomForStaff(int workingStaff)
+    {
+        if (StaffRefusal(workingStaff) is { } why) throw new LicenceRefusedException(why, "licence-staff");
+    }
+
     public void RequireRoomForBranch(int activeBranches)
     {
         var s = Current;

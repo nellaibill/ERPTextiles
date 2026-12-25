@@ -123,9 +123,12 @@ public static class LicenceFile
         sb.AppendLine($"Licence    {l.Id}");
         sb.AppendLine($"Customer   {l.Customer}{(l.Shop is null ? "" : $", {l.Shop}")}{(l.Town is null ? "" : $", {l.Town}")}");
         if (l.Phone is not null) sb.AppendLine($"Phone      {l.Phone}");
-        sb.AppendLine($"Edition    {Editions.Name(l.Edition)}, {l.Tier} ({(l.IsYearly ? "yearly plan" : "one-time licence")})");
-        sb.AppendLine($"Limits     {LicenceText.Limit(l.Limits.Logins, "login")}, {LicenceText.Limit(l.Limits.Devices, "device")} at a time, " +
-                      $"{LicenceText.Limit(l.Limits.Branches, "branch", "branches")}, {LicenceText.Limit(l.Limits.Companies, "company", "companies")}");
+        sb.AppendLine($"Edition    {Editions.Name(l.Edition)}, {LicencePlans.TierName(l.Edition, l.Tier)} ({(l.IsYearly ? "yearly plan" : "one-time licence")})");
+        if (l.Edition == Editions.Staff)
+            sb.AppendLine($"Limits     {LicenceText.Limit(l.Limits.Staff, "working staff member", "working staff")}");
+        else
+            sb.AppendLine($"Limits     {LicenceText.Limit(l.Limits.Logins, "login")}, {LicenceText.Limit(l.Limits.Devices, "device")} at a time, " +
+                          $"{LicenceText.Limit(l.Limits.Branches, "branch", "branches")}, {LicenceText.Limit(l.Limits.Companies, "company", "companies")}");
         if (l.Addons.Length > 0) sb.AppendLine($"Add-ons    {string.Join(", ", l.Addons)}");
         sb.AppendLine($"Issued     {LicenceText.Date(l.Issued)}");
         sb.AppendLine($"Ends       {(l.Expires is { } e ? $"{LicenceText.Date(e)} (then {l.GraceDays} days' grace)" : "never")}");

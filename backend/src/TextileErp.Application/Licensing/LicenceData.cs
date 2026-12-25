@@ -1,4 +1,4 @@
-// AllBizERP licence core. The same files are copied into each app (ERPTextiles, ERPMobileShop, ERPRestaurant) and the
+// AllBizERP licence core. The same files are copied into each app (ERPTextiles, ERPMobileShop, ERPRestaurant, AllBizStaff) and the
 // licence tool (D:\ERP\tools\licence). Keep the copies identical: change them here first, then copy.
 
 using System.Text.Json.Serialization;
@@ -11,14 +11,17 @@ public static class Editions
     public const string Textile = "textile";
     public const string Mobile = "mobile";
     public const string Restaurant = "restaurant";
+    /// <summary>AllBiz Staff (attendance and payroll), sold on its own or with a Gold / Platinum shop.</summary>
+    public const string Staff = "staff";
 
-    public static readonly string[] All = [Textile, Mobile, Restaurant];
+    public static readonly string[] All = [Textile, Mobile, Restaurant, Staff];
 
     public static string Name(string edition) => edition switch
     {
         Textile => "Textile shop",
         Mobile => "Mobile shop",
         Restaurant => "Restaurant",
+        Staff => "AllBiz Staff",
         _ => edition,
     };
 }
@@ -42,6 +45,8 @@ public sealed record LicenceLimits
     public int? Logins { get; init; }
     /// <summary>Counters, phones and tablets signed in at the same time.</summary>
     public int? Devices { get; init; }
+    /// <summary>AllBiz Staff: employees marked as working (people who have left don't count).</summary>
+    public int? Staff { get; init; }
 }
 
 /// <summary>

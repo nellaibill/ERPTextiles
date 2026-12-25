@@ -54,7 +54,7 @@ public sealed record LicenceState
     public string? ReadOnlyReason { get; init; }
 
     public string PlanName => Status is LicenceStatus.Development ? "Development (no licence needed)"
-        : Licence is null ? "Trial" : Tier.ToString();
+        : Licence is null ? "Trial" : LicencePlans.TierName(Edition, Tier);
 
     public bool Has(string feature)
     {
@@ -129,7 +129,7 @@ public static class LicenceEvaluator
                     {
                         Status = LicenceStatus.Expiring,
                         Banner = new(LicenceBanner.Warning,
-                            $"Your {licence.Tier} plan ends on {LicenceText.Date(ends)} ({LicenceText.Days(left)} left). Call {phone} to renew."),
+                            $"Your {LicencePlans.TierName(ctx.Edition, licence.Tier)} plan ends on {LicenceText.Date(ends)} ({LicenceText.Days(left)} left). Call {phone} to renew."),
                     };
             }
             else if (today <= graceEnds)
@@ -139,14 +139,14 @@ public static class LicenceEvaluator
                     Status = LicenceStatus.Grace,
                     DaysLeft = graceEnds.DayNumber - today.DayNumber,
                     Banner = new(LicenceBanner.Error,
-                        $"Your {licence.Tier} plan ended on {LicenceText.Date(ends)}. Everything keeps working until {LicenceText.Date(graceEnds)}; " +
-                        $"after that new bills stop, but your bills and reports stay open. Call {phone} to renew."),
+                        $"Your {LicencePlans.TierName(ctx.Edition, licence.Tier)} plan ended on {LicenceText.Date(ends)}. Everything keeps working until {LicenceText.Date(graceEnds)}; " +
+                        $"after that {LicenceText.GraceAfter(ctx.Edition)}. Call {phone} to renew."),
                 };
             }
             else
             {
-                var reason = $"Your {licence.Tier} plan ended on {LicenceText.Date(ends)} and its grace period is over, so new bills and changes are stopped. " +
-                             $"You can still open your bills, reports and data. Call {phone} to renew.";
+                var reason = $"Your {LicencePlans.TierName(ctx.Edition, licence.Tier)} plan ended on {LicenceText.Date(ends)} and its grace period is over, so {LicenceText.Stopped(ctx.Edition)}. " +
+                             $"You can still open your {LicenceText.StillOpen(ctx.Edition)}. Call {phone} to renew.";
                 state = state with { Status = LicenceStatus.Expired, DaysLeft = 0, ReadOnly = true, ReadOnlyReason = reason, Banner = new(LicenceBanner.Error, reason) };
             }
         }
@@ -169,8 +169,8 @@ public static class LicenceEvaluator
             }
             else
             {
-                var reason = $"This licence is for another computer ({licence.Machine}), so new bills and changes are stopped on this one. " +
-                             $"You can still open your bills, reports and data. Call {phone} with this computer's code, {ctx.MachineCode}, for a new licence file.";
+                var reason = $"This licence is for another computer ({licence.Machine}), so {LicenceText.Stopped(ctx.Edition)} on this one. " +
+                             $"You can still open your {LicenceText.StillOpen(ctx.Edition)}. Call {phone} with this computer's code, {ctx.MachineCode}, for a new licence file.";
                 state = state with { Status = LicenceStatus.WrongMachineOver, ReadOnly = true, ReadOnlyReason = reason, Banner = new(LicenceBanner.Error, reason) };
             }
         }
@@ -207,8 +207,8 @@ public static class LicenceEvaluator
             };
         }
 
-        var reason = $"{why} The {TrialDays}-day trial ended on {LicenceText.Date(trialEnds)}, so new bills and changes are stopped. " +
-                     $"You can still open your bills, reports and data. Call {phone} with this computer's code, {ctx.MachineCode}, for your licence.";
+        var reason = $"{why} The {TrialDays}-day trial ended on {LicenceText.Date(trialEnds)}, so {LicenceText.Stopped(ctx.Edition)}. " +
+                     $"You can still open your {LicenceText.StillOpen(ctx.Edition)}. Call {phone} with this computer's code, {ctx.MachineCode}, for your licence.";
         return state with { Status = LicenceStatus.TrialOver, Ends = trialEnds, DaysLeft = 0, ReadOnly = true, ReadOnlyReason = reason, Banner = new(LicenceBanner.Error, reason) };
     }
 }
@@ -221,6 +221,21 @@ public static class LicenceText
     private static readonly CultureInfo India = CultureInfo.GetCultureInfo("en-IN");
 
     public static string Date(DateOnly d) => d.ToString("d MMM yyyy", India);
+
+    /// <summary>What read-only stops, in the edition's own words.</summary>
+    public static string Stopped(string edition) => edition == Editions.Staff
+        ? "changes are stopped (punches from the fingerprint machine are still taken)"
+        : "new bills and changes are stopped";
+
+    /// <summary>What stays open when read-only.</summary>
+    public static string StillOpen(string edition) => edition == Editions.Staff
+        ? "attendance, registers, payslips and data"
+        : "bills, reports and data";
+
+    /// <summary>What happens when the grace period ends.</summary>
+    public static string GraceAfter(string edition) => edition == Editions.Staff
+        ? "changes stop (punches are still taken), but attendance, registers and payslips stay open"
+        : "new bills stop, but your bills and reports stay open";
 
     public static string Days(int n) => n == 1 ? "1 day" : $"{n} days";
 
@@ -236,11 +251,15 @@ public static class LicenceText
     public static string BranchesRefused(LicenceState s, int allowed) =>
         $"Your {s.PlanName} plan allows {Limit(allowed, "branch", "branches")}. Call {s.SupportPhone} to upgrade.";
 
+    public static string StaffRefused(LicenceState s, int allowed) =>
+        $"Your {s.PlanName} plan allows {Limit(allowed, "working staff member", "working staff")}. Call {s.SupportPhone} to upgrade, " +
+        "or mark someone who has left as left. Attendance keeps working for everyone already added.";
+
     public static string FeatureRefused(LicenceState s, string feature)
     {
         var f = LicencePlans.Feature(s.Edition, feature);
         var name = f?.Name ?? feature;
-        var needs = f?.MinTier ?? LicenceTier.Platinum;
+        var needs = LicencePlans.TierName(s.Edition, f?.MinTier ?? LicenceTier.Platinum);
         return $"{name}: this needs the {needs} plan, and you are on {s.PlanName}. Call {s.SupportPhone} to upgrade.";
     }
 }

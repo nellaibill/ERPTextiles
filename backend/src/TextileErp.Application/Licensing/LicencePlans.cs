@@ -6,7 +6,7 @@ namespace AllBiz.Licensing;
 public sealed record LicenceFeature(string Key, string Name, LicenceTier MinTier);
 
 /// <summary>
-/// Silver / Gold / Platinum per edition, from D:\ERP\docs\AllBizERP-pricing-plan.md sections 4 and 5. Features not
+/// Silver / Gold / Platinum per edition, from D:\ERP\docs\AllBizERP-pricing-plan.md sections 4, 5 and 6. Features not
 /// listed here are in every plan. The limits here are the defaults the licence tool writes; the licence file's own
 /// limits are what the app enforces (so an extra login bought on top of Silver is just a bigger number in the file).
 /// </summary>
@@ -42,6 +42,8 @@ public static class LicencePlans
         public const string ActivityLog = "activity-log";
         public const string OnlineOrders = "online-orders";
         public const string Catering = "catering";
+        // AllBiz Staff
+        public const string Payroll = "payroll";
     }
 
     private static readonly LicenceFeature[] TextileFeatures =
@@ -86,15 +88,34 @@ public static class LicencePlans
         new(Keys.Catering, "Catering packages and enquiries", LicenceTier.Platinum),
     ];
 
+    /// <summary>Attendance (machine link, shifts, rules, live board, register) is in every AllBiz Staff plan.</summary>
+    private static readonly LicenceFeature[] StaffFeatures =
+    [
+        new(Keys.Payroll, "Payroll (salaries, PF / ESI, advances, payslips)", LicenceTier.Gold),
+    ];
+
     public static IReadOnlyList<LicenceFeature> Features(string edition) => edition switch
     {
         Editions.Textile => TextileFeatures,
         Editions.Mobile => MobileFeatures,
         Editions.Restaurant => RestaurantFeatures,
+        Editions.Staff => StaffFeatures,
         _ => [],
     };
 
     public static LicenceFeature? Feature(string edition, string key) => Features(edition).FirstOrDefault(f => f.Key == key);
+
+    /// <summary>
+    /// The plan's name as the price list says it. AllBiz Staff sells "Attendance" (Silver) and "Attendance + payroll"
+    /// (Gold); Platinum is the quoted plan for more than 50 staff. The shops' plans are Silver, Gold and Platinum.
+    /// </summary>
+    public static string TierName(string edition, LicenceTier tier) => (edition, tier) switch
+    {
+        (Editions.Staff, LicenceTier.Silver) => "Attendance",
+        (Editions.Staff, LicenceTier.Gold) => "Attendance + payroll",
+        (Editions.Staff, LicenceTier.Platinum) => "Attendance + payroll (over 50 staff)",
+        _ => tier.ToString(),
+    };
 
     /// <summary>
     /// Default limits per plan. Textile and mobile: Silver is 1 counter + the owner's phone and 2 logins; Gold is up to
@@ -106,6 +127,10 @@ public static class LicencePlans
         (Editions.Restaurant, LicenceTier.Silver) => new() { Companies = 1, Branches = 1, Logins = 3, Devices = 3 },
         (Editions.Restaurant, LicenceTier.Gold) => new() { Companies = 1, Branches = 1, Devices = 10 },
         (Editions.Restaurant, _) => new() { Companies = 1, Branches = 1 },
+        // AllBiz Staff (section 6). A Gold shop's free attendance is the Silver plan issued with 15 staff.
+        (Editions.Staff, LicenceTier.Silver) => new() { Staff = 25 },
+        (Editions.Staff, LicenceTier.Gold) => new() { Staff = 50 },
+        (Editions.Staff, _) => new(),
         (_, LicenceTier.Silver) => new() { Companies = 1, Branches = 1, Logins = 2, Devices = 2 },
         (_, LicenceTier.Gold) => new() { Companies = 1, Branches = 1, Logins = 6, Devices = 4 },
         _ => new() { Companies = 1 },

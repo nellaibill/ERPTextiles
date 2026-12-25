@@ -35,9 +35,11 @@ public sealed record LicenceSummary(
     string? Problem,
     LicenceBannerView? Banner,
     string[] Features,
-    LicenceFeatureView[] Catalogue)
+    LicenceFeatureView[] Catalogue,
+    int? StaffAllowed,
+    int? StaffUsed)
 {
-    public static LicenceSummary From(LicenceService service, int? loginsUsed = null, int? branchesUsed = null)
+    public static LicenceSummary From(LicenceService service, int? loginsUsed = null, int? branchesUsed = null, int? staffUsed = null)
     {
         var s = service.Current;
         var l = s.Licence;
@@ -48,6 +50,7 @@ public sealed record LicenceSummary(
             s.MachineCode, l?.Machine, s.SupportPhone, s.Problem,
             s.Banner is null ? null : new LicenceBannerView(s.Banner.Level, s.Banner.Text),
             s.EnabledFeatures.ToArray(),
-            LicencePlans.Features(s.Edition).Select(f => new LicenceFeatureView(f.Key, f.Name, f.MinTier.ToString(), s.Has(f.Key))).ToArray());
+            LicencePlans.Features(s.Edition).Select(f => new LicenceFeatureView(f.Key, f.Name, LicencePlans.TierName(s.Edition, f.MinTier), s.Has(f.Key))).ToArray(),
+            s.Limits.Staff, staffUsed);
     }
 }
