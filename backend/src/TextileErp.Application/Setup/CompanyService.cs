@@ -61,7 +61,7 @@ public static class BillLogo
         dataUrl is not null && dataUrl.Length <= MaxLength && Prefixes.Any(p => dataUrl.StartsWith(p, StringComparison.Ordinal));
 }
 
-public class CompanyService(IAppDbContext db, IValidator<CompanyDto> validator)
+public class CompanyService(IAppDbContext db, IValidator<CompanyDto> validator, AllBiz.Licensing.LicenceService licence)
 {
     public async Task<CompanyDto> GetAsync(CancellationToken ct)
     {
@@ -92,6 +92,7 @@ public class CompanyService(IAppDbContext db, IValidator<CompanyDto> validator)
             (Label(d.Tagline), string.IsNullOrEmpty(d.LogoDataUrl) ? null : d.LogoDataUrl, Label(d.UpiId), d.ReceiptWidthMm, Label(d.BillCopyLabel));
         (c.BillShowBiller, c.BillShowSalesman, c.BillShowItemCode, c.BillShowHsn, c.BillShowLineTax, c.BillHsnSummary, c.BillShowInclusiveNote) =
             (d.BillShowBiller, d.BillShowSalesman, d.BillShowItemCode, d.BillShowHsn, d.BillShowLineTax, d.BillHsnSummary, d.BillShowInclusiveNote);
+        if (d.LoyaltyEnabled && !c.LoyaltyEnabled) licence.RequireFeature(AllBiz.Licensing.LicencePlans.Keys.Loyalty);
         c.LoyaltyEnabled = d.LoyaltyEnabled;
         if (d.LoyaltyEnabled) (c.LoyaltyPointsPer100, c.LoyaltyPointValue) = (d.LoyaltyPointsPer100, d.LoyaltyPointValue);
         c.LoyaltyMinRedeem = d.LoyaltyMinRedeem;

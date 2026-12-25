@@ -108,6 +108,7 @@ export const menu: MenuGroup[] = [
       { path: '/admin/number-series', label: 'Number series', perm: P.AdminSettings },
       { path: '/admin/financial-years', label: 'Financial years', perm: P.AdminSettings },
       { path: '/admin/import', label: 'Import from Excel', perm: P.AdminSettings },
+      { path: '/admin/licence', label: 'Licence', perm: P.AdminSettings },
       { path: '/admin/audit', label: 'Audit log', perm: P.AdminAudit },
     ],
   },

@@ -22,6 +22,7 @@ import { NewItemButton, type NewItemLine } from '../masters/NewItemModal'
 import { docMeta, editorKey, lineValue, refusesZeroLines, zeroLines, zeroLinesText, type DocType, type TradeDoc, type TradeLine } from './docMeta'
 import { PrintModal } from './DocumentPrint'
 import { EwayBillButton, EwayBillWarning, ProfitLine, WhatsAppBillButton } from './BillExtras'
+import { useFeature } from '../../licence'
 import { dialogOpen, isSaveKey } from '../../lib/keys'
 
 const withKeys = (d: TradeDoc): TradeDoc => ({ ...d, lines: d.lines.map((l) => ({ ...l, key: newKey() })) })
@@ -38,6 +39,7 @@ export function DocumentEditor({ type, id, fromId }: { type: DocType; id: number
   const { message, modal } = App.useApp()
   const nav = useNavigate()
   const can = useCan()
+  const has = useFeature()
   const qc = useQueryClient()
   const { data: company } = useCompany()
   const [doc, setDoc] = useState<TradeDoc>()
@@ -253,7 +255,7 @@ export function DocumentEditor({ type, id, fromId }: { type: DocType; id: number
           )}
           {rollLabels.length > 0 && doc.status === 'Posted' && <Button icon={<TagsOutlined />} onClick={() => setLabelsOpen(true)}>Roll labels</Button>}
           <WhatsAppBillButton doc={doc} shopName={company?.name} />
-          <EwayBillButton doc={doc} onChanged={() => api.get<TradeDoc>(`/docs/${doc.id}`).then((d) => setDoc(withKeys(d)))} />
+          {has('eway-bill') && <EwayBillButton doc={doc} onChanged={() => api.get<TradeDoc>(`/docs/${doc.id}`).then((d) => setDoc(withKeys(d)))} />}
           {canConvert && (
             <Dropdown menu={{
               items: meta.next.filter((t) => can(docMeta[t].perms.edit)).map((t) => ({ key: t, label: `Make ${docMeta[t].title.toLowerCase()}` })),
@@ -271,7 +273,7 @@ export function DocumentEditor({ type, id, fromId }: { type: DocType; id: number
       }
     >
       {doc.status === 'Cancelled' && <Alert type="error" style={{ marginBottom: 12 }} title={`Cancelled: ${doc.cancelReason ?? ''}`} />}
-      <EwayBillWarning doc={doc} />
+      {has('eway-bill') && <EwayBillWarning doc={doc} />}
 
       <Row gutter={[12, 8]}>
         <Col xs={24} md={8}>
@@ -465,7 +467,7 @@ export function DocumentEditor({ type, id, fromId }: { type: DocType; id: number
               ...(doc.dueDate && meta.dueDate && doc.status === 'Posted' ? [{ label: 'Due', children: date(doc.dueDate) }] : []),
             ]}
           />
-          <ProfitLine doc={doc} inputs={inputs} />
+          {has('bill-profit') && <ProfitLine doc={doc} inputs={inputs} />}
         </Col>
       </Row>
 

@@ -6,6 +6,7 @@ import { P, useCan } from '../../auth/store'
 import { errorText, showFieldErrors } from '../../components/forms'
 import { LogoInput } from '../../components/LogoInput'
 import { stateName, stateOptions } from '../../lib/states'
+import { useFeature } from '../../licence'
 
 export type Company = {
   name: string; legalName?: string; gstin?: string; stateCode: string; stateName: string; address?: string; city?: string
@@ -37,6 +38,7 @@ export const useCompany = () => useQuery({ queryKey: ['company'], queryFn: () =>
 export function CompanyPage() {
   const { message } = App.useApp()
   const can = useCan()
+  const loyalty = useFeature()('loyalty')
   const qc = useQueryClient()
   const [form] = Form.useForm()
   const [saving, setSaving] = useState(false)
@@ -124,8 +126,9 @@ export function CompanyPage() {
         <Divider titlePlacement="start">Loyalty points</Divider>
         <Row gutter={16}>
           <Col xs={24} md={6}>
-            <Form.Item name="loyaltyEnabled" label="Give loyalty points" valuePropName="checked" extra="On counter bills, kept by the customer's mobile number.">
-              <Switch />
+            <Form.Item name="loyaltyEnabled" label="Give loyalty points" valuePropName="checked"
+              extra={loyalty ? "On counter bills, kept by the customer's mobile number." : 'Loyalty points are in the Gold plan (Administration → Licence).'}>
+              <Switch disabled={!loyalty} />
             </Form.Item>
           </Col>
           <Col xs={8} md={6}>

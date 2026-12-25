@@ -3,7 +3,10 @@ using System.Threading.RateLimiting;
 using Microsoft.Extensions.Hosting.WindowsServices;
 using Scalar.AspNetCore;
 using Serilog;
+using AllBiz.Licensing;
+using AllBiz.Licensing.Web;
 using TextileErp.Api.Infrastructure;
+using TextileErp.Api.Infrastructure.Licensing;
 using TextileErp.Application;
 using TextileErp.Infrastructure;
 
@@ -25,7 +28,8 @@ builder.Services.AddSerilog((_, lc) => lc
 builder.Services
     .AddApplication()
     .AddInfrastructure(builder.Configuration)
-    .AddSecurity(builder.Configuration, builder.Environment.ContentRootPath);
+    .AddSecurity(builder.Configuration, builder.Environment.ContentRootPath)
+    .AddLicensing(builder.Configuration, builder.Environment);
 
 builder.Services.AddControllers()
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -53,6 +57,8 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseMiddleware<PasswordChangeGate>();
+// Features outside the plan, and saving anything once the licence has ended, are refused here (reading still works).
+app.UseMiddleware<LicenceGate>();
 
 // The API reference is for developers. A shop's server doesn't show it to everyone on the network.
 if (app.Environment.IsDevelopment())
@@ -66,6 +72,9 @@ app.MapControllers();
 app.MapFallbackToFile("{*path:nonfile:regex(^(?!api/).*$)}", "index.html");
 
 await app.Services.InitialiseDatabaseAsync(app.Configuration);
+var licenceState = app.Services.GetRequiredService<LicenceService>().Current;
+app.Logger.LogInformation("Licence: {Status}, {Plan}, machine code {Machine}. {Banner}", licenceState.Status, licenceState.PlanName,
+    licenceState.MachineCode, licenceState.Banner?.Text ?? licenceState.Problem ?? "");
 await app.RunAsync();
 
 public partial class Program;

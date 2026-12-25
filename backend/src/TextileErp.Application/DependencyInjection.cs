@@ -16,7 +16,8 @@ public static class DependencyInjection
         services.AddScoped<Setup.DataSeeder>();
 
         foreach (var type in assembly.GetTypes().Where(t =>
-                     t is { IsClass: true, IsAbstract: false, IsGenericType: false } && t.Name.EndsWith("Service")))
+                     t is { IsClass: true, IsAbstract: false, IsGenericType: false } && t.Name.EndsWith("Service")
+                     && t.Namespace != typeof(AllBiz.Licensing.LicenceService).Namespace)) // the licence is one per app, added by the API
             services.AddScoped(type);
 
         // Every report class plugs into /api/v1/reports.

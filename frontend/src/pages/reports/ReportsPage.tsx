@@ -7,6 +7,7 @@ import { Link, useParams } from 'react-router'
 import { api } from '../../api/client'
 import { P, useCan } from '../../auth/store'
 import { errorText } from '../../components/forms'
+import { reportFeatures, useFeature } from '../../licence'
 import { fyStart, ReportView, type ReportInfo } from './ReportView'
 
 /** /reports (catalogue) and /reports/:key (one report). */
@@ -18,11 +19,12 @@ export function ReportsPage() {
 
 function ReportCatalogue() {
   const can = useCan()
+  const has = useFeature()
   const [search, setSearch] = useState('')
   const [tally, setTally] = useState(false)
   const { data, isLoading } = useQuery({ queryKey: ['reports'], queryFn: () => api.get<ReportInfo[]>('/reports'), staleTime: 10 * 60_000 })
   const s = search.trim().toLowerCase()
-  const shown = (data ?? []).filter((r) => !s || r.title.toLowerCase().includes(s) || r.description.toLowerCase().includes(s))
+  const shown = (data ?? []).filter((r) => has(reportFeatures[r.key]) && (!s || r.title.toLowerCase().includes(s) || r.description.toLowerCase().includes(s)))
   const groups = [...new Set(shown.map((r) => r.group))]
 
   return (
@@ -32,7 +34,7 @@ function ReportCatalogue() {
       extra={
         <>
           <Input.Search placeholder="Find a report" allowClear style={{ width: 240, marginRight: 8 }} onChange={(e) => setSearch(e.target.value)} />
-          {can(P.ReportsFinancial) && <Button icon={<ExportOutlined />} onClick={() => setTally(true)}>Export to Tally</Button>}
+          {can(P.ReportsFinancial) && has('tally-export') && <Button icon={<ExportOutlined />} onClick={() => setTally(true)}>Export to Tally</Button>}
         </>
       }
     >

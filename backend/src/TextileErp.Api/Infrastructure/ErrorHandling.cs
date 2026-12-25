@@ -1,3 +1,4 @@
+using AllBiz.Licensing;
 using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
@@ -21,6 +22,7 @@ public class AppExceptionHandler(IProblemDetailsService problems, ILogger<AppExc
             NotFoundException n => (404, n.Message, null),
             AuthException a => (401, a.Message, null),
             ForbiddenException f => (403, f.Message, null),
+            LicenceRefusedException l => (403, l.Message, null),
             DbUpdateConcurrencyException => (409, "Someone else changed this record. Reload it and try again.", null),
             DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } dup }
                 when dup.ConstraintName?.EndsWith("_doc_no") == true =>

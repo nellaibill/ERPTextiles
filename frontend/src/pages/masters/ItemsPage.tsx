@@ -8,6 +8,7 @@ import { activeTag, CrudPage } from '../../components/CrudPage'
 import type { Field } from '../../components/forms'
 import { money } from '../../lib/format'
 import { useCompany, type Company } from '../admin/CompanyPage'
+import { useFeature } from '../../licence'
 
 export type Variant = {
   id: number; sku?: string; barcode?: string; size?: string; color?: string; mrp: number; salePrice: number; wholesalePrice: number; purchasePrice: number; isActive: boolean
@@ -181,12 +182,7 @@ export function itemFields(company: Company | undefined, qtyLabel?: string): Fie
     { name: 'reorderLevel', label: 'Reorder level', type: 'number', min: 0, precision: 3, span: 6 },
     {
       name: 'flags', label: 'Options', type: 'custom', span: 6,
-      render: () => (
-        <Row gutter={8}>
-          <Col><Form.Item name="trackLots" valuePropName="checked" noStyle><Switch size="small" /></Form.Item> <span style={{ marginRight: 12 }}>Track rolls / lots</span></Col>
-          <Col><Form.Item name="isActive" valuePropName="checked" noStyle><Switch size="small" /></Form.Item> Active</Col>
-        </Row>
-      ),
+      render: () => <ItemFlags />,
     },
     // The shop's own extra details, named in Company & settings.
     ...(['itemField1', 'itemField2', 'itemField3'] as const).flatMap((k, i) => company?.[k]
@@ -194,4 +190,15 @@ export function itemFields(company: Company | undefined, qtyLabel?: string): Fie
     { name: 'description', label: 'Description', type: 'textarea', span: 24 },
     { name: 'variants', label: 'Sizes, colours and prices', type: 'custom', span: 24, render: (form) => <VariantsEditor form={form} qtyLabel={qtyLabel} /> },
   ]
+}
+
+/** Item options. Tracking rolls / lots is in the Gold plan, so Silver shops don't see the switch. */
+function ItemFlags() {
+  const lots = useFeature()('rolls-lots')
+  return (
+    <Row gutter={8}>
+      {lots && <Col><Form.Item name="trackLots" valuePropName="checked" noStyle><Switch size="small" /></Form.Item> <span style={{ marginRight: 12 }}>Track rolls / lots</span></Col>}
+      <Col><Form.Item name="isActive" valuePropName="checked" noStyle><Switch size="small" /></Form.Item> Active</Col>
+    </Row>
+  )
 }

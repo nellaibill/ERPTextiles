@@ -7,6 +7,7 @@ import { P, useCan } from '../../auth/store'
 import { activeTag, CrudPage } from '../../components/CrudPage'
 import { errorText } from '../../components/forms'
 import { date, dateTime } from '../../lib/format'
+import { useFeature } from '../../licence'
 
 type User = { id: number; username: string; fullName: string; roleId: number; roleName?: string; branchIds: number[]; defaultBranchId: number; isActive: boolean; lastLoginAt?: string; version: number }
 
@@ -236,9 +237,11 @@ function BooksLockCard() {
 }
 
 export function FinancialYearsPage() {
+  // Locking filed months is in the Gold plan.
+  const monthLock = useFeature()('month-lock')
   return (
     <>
-      <BooksLockCard />
+      {monthLock && <BooksLockCard />}
       <YearsCard />
     </>
   )

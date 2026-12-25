@@ -1,3 +1,4 @@
+using AllBiz.Licensing.Web;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -9,15 +10,15 @@ namespace TextileErp.Api.Controllers;
 public class AuthController(AuthService auth) : ApiController
 {
     [AllowAnonymous, HttpPost("login"), EnableRateLimiting("login")]
-    public Task<AuthResponse> Login(LoginRequest req, CancellationToken ct) => auth.LoginAsync(req, ct);
+    public Task<AuthResponse> Login(LoginRequest req, CancellationToken ct) => auth.LoginAsync(req, ct, LicenceGate.DeviceKey(HttpContext));
 
     [AllowAnonymous, HttpPost("refresh")]
-    public Task<AuthResponse> Refresh(RefreshRequest req, CancellationToken ct) => auth.RefreshAsync(req, ct);
+    public Task<AuthResponse> Refresh(RefreshRequest req, CancellationToken ct) => auth.RefreshAsync(req, ct, LicenceGate.DeviceKey(HttpContext));
 
     [AllowAnonymous, HttpPost("logout")]
     public async Task<IActionResult> Logout(RefreshRequest req, CancellationToken ct)
     {
-        await auth.LogoutAsync(req, ct);
+        await auth.LogoutAsync(req, ct, LicenceGate.DeviceKey(HttpContext));
         return NoContent();
     }
 

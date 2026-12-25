@@ -22,7 +22,8 @@ public class UserValidator : AbstractValidator<UserDto>
     }
 }
 
-public class UserService(IAppDbContext db, IEnumerable<IValidator<UserDto>> validators, IPasswordHasher<User> hasher, ICurrentUser current)
+public class UserService(IAppDbContext db, IEnumerable<IValidator<UserDto>> validators, IPasswordHasher<User> hasher, ICurrentUser current,
+    AllBiz.Licensing.LicenceService licence)
     : CrudService<User, UserDto>(db, validators)
 {
     protected override string EntityName => "User";
@@ -38,6 +39,9 @@ public class UserService(IAppDbContext db, IEnumerable<IValidator<UserDto>> vali
         var username = dto.Username.Trim().ToLowerInvariant();
         await EnsureUniqueAsync(x => x.Username == username, u.Id, nameof(dto.Username), "This username is taken.", ct);
         if (u.Id == current.UserId && !dto.IsActive) throw new DomainException("You cannot disable your own account.");
+        // A new login, or one switched back on, needs room in the plan (Silver: 2 logins).
+        if (dto.IsActive && (isNew || !u.IsActive))
+            licence.RequireRoomForLogin(await Db.Set<User>().CountAsync(x => x.IsActive && x.Id != u.Id, ct));
 
         u.Username = username;
         u.FullName = dto.FullName.Trim();

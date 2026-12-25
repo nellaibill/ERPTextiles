@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { ChangePasswordForm } from '../auth/LoginPage'
 import { hasPermission, useAuth, type UserProfile } from '../auth/store'
+import { LicenceBanner, pathFeatures, useFeature } from '../licence'
 import { menu } from '../menu'
 
 const { Header, Sider, Content } = Layout
@@ -24,7 +25,9 @@ export function AppLayout({ routePatterns }: { routePatterns: string[] }) {
     if (signedIn) api.get<UserProfile>('/auth/me').then(setUser).catch(() => undefined)
   }, [signedIn, setUser])
 
-  const exists = (path: string) => routePatterns.some((p) => matchPath(p, path))
+  const has = useFeature()
+  // Screens outside the shop's plan (Silver / Gold / Platinum) are left out of the menu.
+  const exists = (path: string) => routePatterns.some((p) => matchPath(p, path)) && has(pathFeatures[path])
 
   const items = useMemo(
     () =>
@@ -38,7 +41,7 @@ export function AppLayout({ routePatterns }: { routePatterns: string[] }) {
         })
         .filter((x) => x !== null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [user, routePatterns],
+    [user, routePatterns, has],
   )
 
   if (!user) return <Navigate to="/login" replace state={{ from: loc.pathname }} />
@@ -100,6 +103,7 @@ export function AppLayout({ routePatterns }: { routePatterns: string[] }) {
           </Space>
         </Header>
         <Content className="app-content">
+          {!user.mustChangePassword && <LicenceBanner />}
           <Suspense fallback={<Spin style={{ display: 'block', margin: 48 }} />}>
             {/* The server refuses everything else until the starting password is changed, so don't load the page yet. */}
             {user.mustChangePassword ? null : <Outlet />}

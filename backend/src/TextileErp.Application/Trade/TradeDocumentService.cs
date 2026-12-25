@@ -12,8 +12,21 @@ namespace TextileErp.Application.Trade;
 /// and writes the document, stock and ledger in a single transaction; cancelling reverses stock and ledger.
 /// </summary>
 public partial class TradeDocumentService(IAppDbContext db, ICurrentUser user, FinancialYearService years, NumberSeriesService series,
-    StockPostingService stock, LotService lots, LedgerPostingService ledger, PartyBalanceService balances, CompanyService company)
+    StockPostingService stock, LotService lots, LedgerPostingService ledger, PartyBalanceService balances, CompanyService company,
+    AllBiz.Licensing.LicenceService licence)
 {
+    /// <summary>Purchase orders and goods receipts, and sales orders and delivery challans, are in the Gold plan.</summary>
+    private void RequirePlanFor(DocType type)
+    {
+        var feature = type switch
+        {
+            DocType.PurchaseOrder or DocType.GoodsReceipt => AllBiz.Licensing.LicencePlans.Keys.PurchaseOrders,
+            DocType.SalesOrder or DocType.DeliveryChallan => AllBiz.Licensing.LicencePlans.Keys.Wholesale,
+            _ => null,
+        };
+        if (feature is not null) licence.RequireFeature(feature);
+    }
+
     // ---------------------------------------------------------------- queries
 
     public async Task<PagedResult<TradeListRow>> ListAsync(TradeListQuery q, CancellationToken ct)
@@ -75,6 +88,7 @@ public partial class TradeDocumentService(IAppDbContext db, ICurrentUser user, F
 
     private async Task<TradeDocument> SaveCoreAsync(TradeDocumentDto dto, CancellationToken ct)
     {
+        RequirePlanFor(dto.Type);
         TradeDocument e;
         if (dto.Id == 0)
         {
@@ -105,6 +119,7 @@ public partial class TradeDocumentService(IAppDbContext db, ICurrentUser user, F
     /// <summary>A new document pre-filled with the pending lines of a source (PO → GRN, SO → challan, invoice → return …).</summary>
     public async Task<TradeDocumentDto> ConvertAsync(long sourceId, DocType target, CancellationToken ct)
     {
+        RequirePlanFor(target);
         var src = await LoadAsync(sourceId, tracking: false, ct);
         if (!DocTypeInfo.Of(target).Sources.Contains(src.Type))
             throw new DomainException($"A {DocTypeInfo.Of(target).Name.ToLower()} cannot be made from a {src.Info.Name.ToLower()}.");
@@ -149,6 +164,7 @@ public partial class TradeDocumentService(IAppDbContext db, ICurrentUser user, F
     internal async Task PostDocumentAsync(TradeDocument e, CancellationToken ct)
     {
         if (e.Status != DocStatus.Draft) throw new DomainException("This document is already posted.");
+        RequirePlanFor(e.Type);
         if (e.Lines.Count == 0) throw new DomainException("Add at least one item.");
         var info = e.Info;
         if (info.PostsLedger && string.IsNullOrEmpty(e.PlaceOfSupply))

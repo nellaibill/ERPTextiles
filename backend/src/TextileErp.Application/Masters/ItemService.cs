@@ -35,7 +35,7 @@ public class ItemValidator : AbstractValidator<ItemDto>
     }
 }
 
-public class ItemService(IAppDbContext db, IEnumerable<IValidator<ItemDto>> v) : CrudService<Item, ItemDto>(db, v)
+public class ItemService(IAppDbContext db, IEnumerable<IValidator<ItemDto>> v, AllBiz.Licensing.LicenceService licence) : CrudService<Item, ItemDto>(db, v)
 {
     protected override string EntityName => "Item";
     protected override IQueryable<Item> WriteQuery => Db.Set<Item>().Include(x => x.Variants);
@@ -74,6 +74,7 @@ public class ItemService(IAppDbContext db, IEnumerable<IValidator<ItemDto>> v) :
         (e.Description, e.CategoryId, e.BrandId, e.Material, e.HsnCode) = (d.Description, d.CategoryId, d.BrandId, d.Material, d.HsnCode.Trim());
         static string? Detail(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
         (e.Field1, e.Field2, e.Field3) = (Detail(d.Field1), Detail(d.Field2), Detail(d.Field3));
+        if (d.TrackLots && !e.TrackLots) licence.RequireFeature(AllBiz.Licensing.LicencePlans.Keys.RollsLots);
         (e.UomId, e.TaxGroupId, e.Kind, e.TrackLots, e.ReorderLevel, e.IsActive) = (d.UomId, d.TaxGroupId, d.Kind, d.TrackLots, d.ReorderLevel, d.IsActive);
 
         var combos = d.Variants.Select(x => $"{x.Size?.Trim().ToUpperInvariant()}|{x.Color?.Trim().ToUpperInvariant()}").ToList();

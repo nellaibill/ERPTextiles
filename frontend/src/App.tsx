@@ -65,6 +65,7 @@ export const routes: { path: string; Component: ComponentType }[] = [
   { path: '/admin/audit', Component: page(admin, 'AuditPage') },
   // Phase 8: data import
   { path: '/admin/import', Component: page(() => import('./pages/admin/ImportPage'), 'ImportPage') },
+  { path: '/admin/licence', Component: page(() => import('./pages/admin/LicencePage'), 'LicencePage') },
 ]
 
 const router = createBrowserRouter([

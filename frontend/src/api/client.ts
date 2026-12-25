@@ -28,6 +28,17 @@ function buildUrl(url: string, params?: Params) {
 
 let refreshing: Promise<boolean> | null = null
 
+/** A random id for this browser, kept for good: the server counts devices against the plan's limit with it. */
+export function deviceId(): string {
+  const KEY = 'allbiz-device-id'
+  let id = localStorage.getItem(KEY)
+  if (!id) {
+    id = crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+    localStorage.setItem(KEY, id)
+  }
+  return id
+}
+
 /** Swaps the refresh token for a new pair. Concurrent callers share one request. */
 async function refresh(): Promise<boolean> {
   const { refreshToken, setSession, clear } = useAuth.getState()
@@ -36,7 +47,7 @@ async function refresh(): Promise<boolean> {
     try {
       const res = await fetch(BASE + '/auth/refresh', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Device-Id': deviceId() },
         body: JSON.stringify({ refreshToken }),
       })
       if (!res.ok) {
@@ -54,7 +65,7 @@ async function refresh(): Promise<boolean> {
 
 async function request<T>(method: string, url: string, body?: unknown, params?: Params, asBlob = false, retried = false): Promise<T> {
   const { accessToken, branchId } = useAuth.getState()
-  const headers: Record<string, string> = {}
+  const headers: Record<string, string> = { 'X-Device-Id': deviceId() }
   if (body !== undefined && !(body instanceof FormData)) headers['Content-Type'] = 'application/json'
   if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`
   if (branchId) headers['X-Branch-Id'] = String(branchId)

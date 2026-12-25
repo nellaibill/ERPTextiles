@@ -27,7 +27,7 @@ public partial class TradeDocumentService
     {
         var inPoints = e.Payments.Where(p => p.Mode == PaymentMode.Points).Sum(p => p.Amount);
         var c = await company.SettingsAsync(ct);
-        if (!c.LoyaltyEnabled)
+        if (!c.LoyaltyEnabled || !licence.Current.Has(AllBiz.Licensing.LicencePlans.Keys.Loyalty))
         {
             if (inPoints > 0) throw new DomainException("Loyalty points are switched off. Choose another way to pay.");
             return;

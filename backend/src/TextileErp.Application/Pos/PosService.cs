@@ -57,7 +57,8 @@ public record CreditVoucherDto(long Id, string Code, DateOnly IssuedOn, DateOnly
     string? CustomerName, string? CustomerPhone, CreditVoucherStatus Status, string? SourceDocNo);
 
 /// <summary>Shifts, cash drawer and credit vouchers for the sales counter. Bills themselves go through <see cref="TradeDocumentService"/>.</summary>
-public class PosService(IAppDbContext db, ICurrentUser user, TradeDocumentService docs, LedgerPostingService ledger, FinancialYearService years)
+public class PosService(IAppDbContext db, ICurrentUser user, TradeDocumentService docs, LedgerPostingService ledger, FinancialYearService years,
+    AllBiz.Licensing.LicenceService licence)
 {
     private static readonly Expression<Func<PosShift, ShiftDto>> ShiftProjection = s => new ShiftDto(s.Id, s.TerminalId, s.Terminal!.Name, s.UserName,
         s.OpenedAt, s.ClosedAt, s.OpeningCash, s.ExpectedCash, s.CountedCash, s.CountedCash - s.ExpectedCash, s.Status, s.Notes);
@@ -199,6 +200,7 @@ public class PosService(IAppDbContext db, ICurrentUser user, TradeDocumentServic
     public async Task<LoyaltyStatusDto> LoyaltyAsync(string? phone, CancellationToken ct)
     {
         var c = await db.Set<Company>().AsNoTracking().OrderBy(x => x.Id).FirstAsync(ct);
+        c.LoyaltyEnabled &= licence.Current.Has(AllBiz.Licensing.LicencePlans.Keys.Loyalty);
         var number = TradeDocumentService.LoyaltyPhone(phone);
         var balance = c.LoyaltyEnabled && number is not null ? await TradeDocumentService.LoyaltyBalanceAsync(db, number, ct) : 0;
         return new LoyaltyStatusDto(c.LoyaltyEnabled, number, balance, c.LoyaltyPointValue, c.LoyaltyMinRedeem,

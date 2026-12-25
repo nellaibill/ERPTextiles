@@ -10,6 +10,7 @@ import { change, inrCompact, Legend, RankedBars, StackedColumns, StatTile, viz, 
 import { money, qty } from '../lib/format'
 import { DaySummaryButton } from './DaySummary'
 import { GettingStarted } from './GettingStarted'
+import { useFeature } from '../licence'
 
 type NameAmount = { name: string; amount: number; qty: number; count: number }
 type Dashboard = {
@@ -36,6 +37,7 @@ const rupee = (v: number) => `₹${money(v)}`
 export function DashboardPage() {
   const user = useAuth((s) => s.user)
   const can = useCan()
+  const has = useFeature()
   const nav = useNavigate()
   const [trendView, setTrendView] = useState<'Chart' | 'Table'>('Chart')
   const { data, isFetching, refetch, dataUpdatedAt } = useQuery({
@@ -58,7 +60,10 @@ export function DashboardPage() {
         <Space wrap>
           {can(P.PosBill) && <Button onClick={() => nav('/pos')}>Counter billing</Button>}
           {can(P.SalesEdit) && <Button onClick={() => nav('/docs/SalesInvoice/new')}>New invoice</Button>}
-          {can(P.PurchaseEdit) && <Button onClick={() => nav('/docs/GoodsReceipt/new')}>Receive goods</Button>}
+          {/* Goods receipts are in the Gold plan; Silver shops bring stock in with a purchase invoice. */}
+          {can(P.PurchaseEdit) && (has('purchase-orders')
+            ? <Button onClick={() => nav('/docs/GoodsReceipt/new')}>Receive goods</Button>
+            : <Button onClick={() => nav('/docs/PurchaseInvoice/new')}>New purchase</Button>)}
           {can(P.AccountsPost) && <Button onClick={() => nav('/accounts/vouchers')}>Receipt / payment</Button>}
           {can(P.ReportsView) && <DaySummaryButton />}
           <Button icon={<ReloadOutlined spin={isFetching} />} onClick={() => refetch()} aria-label="Refresh"

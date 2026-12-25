@@ -18,6 +18,7 @@ import { useCompany } from '../admin/CompanyPage'
 import type { Payment, TradeDoc, TradeLine, TradeListRow } from '../docs/docMeta'
 import { lineValue, zeroLines, zeroLinesText } from '../docs/docMeta'
 import { WhatsAppBillButton } from '../docs/BillExtras'
+import { useFeature } from '../../licence'
 import { PaymentModal } from './PaymentModal'
 import { OpenShiftCard } from './ShiftsPage'
 import { PrintReceipt, TerminalChooser, usePosTerminal, type Terminal } from './posShared'
@@ -59,6 +60,8 @@ function Billing({ terminal }: { terminal: Terminal }) {
   const [fabric, setFabric] = useState<VariantInfo>()
   const seq = useRef(0)
   const canDiscount = can(P.PosDiscount)
+  // Hold and recall is in the Gold plan.
+  const canHold = useFeature()('hold-bills')
 
   const held = useQuery({ queryKey: ['pos-held', terminal.id], queryFn: () => api.get<TradeListRow[]>('/pos/held', { terminalId: terminal.id }) })
   // Salesmen for the EMP column: each item can carry the salesman who sold it.
@@ -194,13 +197,13 @@ function Billing({ terminal }: { terminal: Terminal }) {
     const onKey = (e: KeyboardEvent) => {
       if (paying || fabric) return
       if (e.key === 'F8') { e.preventDefault(); openPay() }
-      if (e.key === 'F4') { e.preventDefault(); hold() }
-      if (e.key === 'F9') { e.preventDefault(); setHeldOpen(true) }
+      if (e.key === 'F4' && canHold) { e.preventDefault(); hold() }
+      if (e.key === 'F9' && canHold) { e.preventDefault(); setHeldOpen(true) }
       if (e.key === 'F2') { e.preventDefault(); document.querySelector<HTMLInputElement>('.pos-scan input')?.focus() }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [paying, fabric, openPay, hold])
+  }, [paying, fabric, openPay, hold, canHold])
 
   const totalQty = bill.lines.reduce((s, l) => s + l.qty, 0)
   const net = fresh ? bill.netAmount : estimate
@@ -212,7 +215,9 @@ function Billing({ terminal }: { terminal: Terminal }) {
           title={<Space>{terminal.name} <Tag>{terminal.locationName}</Tag>{bill.id > 0 && <Tag color="gold">Recalled held bill</Tag>}</Space>}
           extra={
             <Space>
-              <Badge count={held.data?.length ?? 0} size="small"><Button icon={<UnorderedListOutlined />} onClick={() => setHeldOpen(true)}>Held (F9)</Button></Badge>
+              {(canHold || (held.data?.length ?? 0) > 0) && (
+                <Badge count={held.data?.length ?? 0} size="small"><Button icon={<UnorderedListOutlined />} onClick={() => setHeldOpen(true)}>Held (F9)</Button></Badge>
+              )}
               {can(P.PosReturn) && <Link to="/pos/returns"><Button>Returns</Button></Link>}
               <Link to="/pos/shifts"><Button>Shift</Button></Link>
             </Space>
@@ -307,7 +312,7 @@ function Billing({ terminal }: { terminal: Terminal }) {
           {blocker && bill.lines.length > 0 && <Alert type="error" title={blocker} style={{ marginBottom: 8 }} />}
           <Button type="primary" size="large" block disabled={bill.lines.length === 0} loading={payWhenReady} onClick={openPay} style={{ height: 56, fontSize: 20 }}>Pay (F8)</Button>
           <Flex gap={8} style={{ marginTop: 8 }}>
-            <Button block icon={<PauseCircleOutlined />} disabled={bill.lines.length === 0} onClick={hold}>Hold (F4)</Button>
+            {canHold && <Button block icon={<PauseCircleOutlined />} disabled={bill.lines.length === 0} onClick={hold}>Hold (F4)</Button>}
             <Button block danger disabled={bill.lines.length === 0} onClick={() => Modal.confirm({ title: 'Clear this bill?', onOk: clear })}>Clear</Button>
           </Flex>
           <Flex justify="space-between" align="center" style={{ marginTop: 12 }}>

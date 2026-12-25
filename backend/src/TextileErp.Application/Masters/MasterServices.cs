@@ -20,7 +20,7 @@ public class BranchValidator : AbstractValidator<BranchDto>
     }
 }
 
-public class BranchService(IAppDbContext db, IEnumerable<IValidator<BranchDto>> v) : CrudService<Branch, BranchDto>(db, v)
+public class BranchService(IAppDbContext db, IEnumerable<IValidator<BranchDto>> v, AllBiz.Licensing.LicenceService licence) : CrudService<Branch, BranchDto>(db, v)
 {
     protected override string EntityName => "Branch";
     protected override Expression<Func<Branch, BranchDto>> Projection => x =>
@@ -32,6 +32,9 @@ public class BranchService(IAppDbContext db, IEnumerable<IValidator<BranchDto>> 
     {
         var code = d.Code.Trim().ToUpperInvariant();
         await EnsureUniqueAsync(x => x.Code == code, e.Id, "code", "This code is in use.", ct);
+        // More branches is Platinum (Silver and Gold: one).
+        if (d.IsActive && (isNew || !e.IsActive))
+            licence.RequireRoomForBranch(await Db.Set<Branch>().CountAsync(x => x.IsActive && x.Id != e.Id, ct));
         (e.Code, e.Name, e.Address, e.City, e.StateCode, e.Gstin, e.Phone, e.IsActive) =
             (code, d.Name.Trim(), d.Address, d.City, d.StateCode ?? "", d.Gstin?.ToUpperInvariant(), d.Phone, d.IsActive);
     }
@@ -49,7 +52,8 @@ public class LocationValidator : AbstractValidator<LocationDto>
     }
 }
 
-public class LocationService(IAppDbContext db, IEnumerable<IValidator<LocationDto>> v, ICurrentUser user) : CrudService<Location, LocationDto>(db, v)
+public class LocationService(IAppDbContext db, IEnumerable<IValidator<LocationDto>> v, ICurrentUser user, AllBiz.Licensing.LicenceService licence)
+    : CrudService<Location, LocationDto>(db, v)
 {
     protected override string EntityName => "Location";
     protected override Expression<Func<Location, LocationDto>> Projection => x =>
@@ -64,6 +68,10 @@ public class LocationService(IAppDbContext db, IEnumerable<IValidator<LocationDt
     {
         var code = d.Code.Trim().ToUpperInvariant();
         await EnsureUniqueAsync(x => x.BranchId == d.BranchId && x.Code == code, e.Id, "code", "This code is in use in the branch.", ct);
+        // Every shop starts with a showroom and a godown. More stock places in a branch is Gold.
+        if (d.IsActive && (isNew || !e.IsActive)
+            && await Db.Set<Location>().CountAsync(x => x.BranchId == d.BranchId && x.IsActive && x.Id != e.Id, ct) >= 2)
+            licence.RequireFeature(AllBiz.Licensing.LicencePlans.Keys.Godowns);
         (e.BranchId, e.Code, e.Name, e.Type, e.IsActive) = (d.BranchId, code, d.Name.Trim(), d.Type, d.IsActive);
     }
 }
