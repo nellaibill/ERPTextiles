@@ -33,6 +33,9 @@ function Log([string]$Text) {
     Write-Host $line
 }
 
+# restore.ps1 and install-service.ps1 run this script in their own PowerShell session: put PGPASSFILE back as it
+# was afterwards, or restore.ps1's next step (pg_restore) has no password.
+$savedPassFile = $env:PGPASSFILE
 try {
     $settings = Read-AppSettings $InstallDir
     if (-not $settings) { throw "No appsettings.Production.json in $InstallDir. Run install-service.ps1 first." }
@@ -73,5 +76,5 @@ try {
     Log "FAILED: $($_.Exception.Message)"
     exit 1
 } finally {
-    Remove-Item Env:PGPASSFILE -ErrorAction SilentlyContinue
+    if ($savedPassFile) { $env:PGPASSFILE = $savedPassFile } else { Remove-Item Env:PGPASSFILE -ErrorAction SilentlyContinue }
 }

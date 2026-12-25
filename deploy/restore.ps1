@@ -10,7 +10,7 @@
     1. asks you to type the database name to confirm,
     2. backs up the current database first (tag before-restore), so the restore itself can be undone,
     3. stops the service, restores in one transaction (any error leaves the database as it was), starts the service.
-  Run it as Administrator (it reads App_Data\pgpass.conf and stops the service).
+  Run it as Administrator when the service is installed (it reads App_Data\pgpass.conf and stops the service).
 
 .EXAMPLE
   .\deploy\restore.ps1 -File C:\TextileErp\backups\textile_erp_2026-12-20_220000_daily.dump -Drill
@@ -88,8 +88,9 @@ try {
         exit 0
     }
 
+    $svc = Get-Service $ServiceName -ErrorAction SilentlyContinue
     $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-    if (-not $admin) { throw "Run this as Administrator." }
+    if ($svc -and -not $admin) { throw "Run this as Administrator (it stops and starts the $ServiceName service)." }
     Write-Host "This replaces ALL data in database '$db' with the backup $(Split-Path $File -Leaf) ($('{0:dd-MM-yyyy HH:mm}' -f (Get-Item $File).LastWriteTime))." -ForegroundColor Yellow
     Write-Host "Everything entered after that backup is lost (a safety backup of the current data is taken first)." -ForegroundColor Yellow
     if (-not $Force) {
@@ -100,8 +101,9 @@ try {
     Write-Step "Backing up the current data first"
     & (Join-Path $PSScriptRoot 'backup.ps1') -InstallDir $InstallDir -Tag 'before-restore' -PgBin $bin
     if ($LASTEXITCODE) { throw "The safety backup failed, so nothing was restored." }
+    # Set again: an older backup.ps1 clears it when it ends, and pg_restore below needs it.
+    $env:PGPASSFILE = Join-Path $InstallDir 'App_Data\pgpass.conf'
 
-    $svc = Get-Service $ServiceName -ErrorAction SilentlyContinue
     if ($svc -and $svc.Status -ne 'Stopped') {
         Write-Step "Stopping the service"
         Stop-Service $ServiceName -Force
