@@ -36,6 +36,29 @@ function Log([string]$Text) {
 # restore.ps1 and install-service.ps1 run this script in their own PowerShell session: put PGPASSFILE back as it
 # was afterwards, or restore.ps1's next step (pg_restore) has no password.
 $savedPassFile = $env:PGPASSFILE
+# The nightly run leaves a small status file that the owner's dashboard reads (its "last backup" card), so a backup
+# that stops working is noticed the next morning, not on the day the disk fails.
+$statusFile = Join-Path $InstallDir 'App_Data\backup-status.json'
+function Write-BackupStatus([bool]$Ok, [string]$File, [long]$Size, [int]$Tables, [string]$Copied, [string]$Err) {
+    if ($Tag -ne 'daily' -or -not (Test-Path (Split-Path $statusFile))) { return }
+    try {
+        $now = (Get-Date).ToString('o')
+        $lastOk = $null
+        if (Test-Path $statusFile) {
+            try { $lastOk = (Get-Content $statusFile -Raw | ConvertFrom-Json).lastSuccessAt } catch { }
+            if ($lastOk -is [datetime]) { $lastOk = $lastOk.ToString('o') }
+            if (-not $lastOk) { $lastOk = $null }
+        }
+        if ($Ok) { $lastOk = $now }
+        $status = [ordered]@{ lastAttemptAt = $now; ok = $Ok; lastSuccessAt = $lastOk }
+        $status.file = if ($File) { $File } else { $null }
+        $status.sizeBytes = $Size
+        $status.tables = $Tables
+        $status.copiedTo = if ($Copied) { $Copied } else { $null }
+        $status.error = if ($Err) { $Err } else { $null }
+        [IO.File]::WriteAllText($statusFile, ($status | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
+    } catch { Log "Could not write the backup status file: $($_.Exception.Message)" }
+}
 try {
     $settings = Read-AppSettings $InstallDir
     if (-not $settings) { throw "No appsettings.Production.json in $InstallDir. Run install-service.ps1 first." }
@@ -56,7 +79,8 @@ try {
     $entries = & (Join-Path $bin 'pg_restore.exe') --list $file
     if ($LASTEXITCODE -or -not ($entries -match 'TABLE DATA')) { throw "The backup file could not be read back" }
     $size = (Get-Item $file).Length
-    Log ("OK: {0:N1} MB, {1} tables" -f ($size / 1MB), @($entries -match 'TABLE DATA').Count)
+    $tables = @($entries -match 'TABLE DATA').Count
+    Log ("OK: {0:N1} MB, {1} tables" -f ($size / 1MB), $tables)
 
     if ($CopyTo) {
         New-Item -ItemType Directory -Force $CopyTo | Out-Null
@@ -64,6 +88,7 @@ try {
         if ((Get-Item (Join-Path $CopyTo (Split-Path $file -Leaf))).Length -ne $size) { throw "The copy in $CopyTo is incomplete" }
         Log "Copied to $CopyTo"
     }
+    Write-BackupStatus $true (Split-Path $file -Leaf) $size $tables $CopyTo $null
 
     # Retention: drop daily backups older than KeepDays, always keeping the newest KeepAtLeast. Other tags (before-upgrade, manual) stay.
     foreach ($dir in @($Destination, $CopyTo) | Where-Object { $_ }) {
@@ -74,6 +99,7 @@ try {
     exit 0
 } catch {
     Log "FAILED: $($_.Exception.Message)"
+    Write-BackupStatus $false $null 0 0 $CopyTo $_.Exception.Message
     exit 1
 } finally {
     if ($savedPassFile) { $env:PGPASSFILE = $savedPassFile } else { Remove-Item Env:PGPASSFILE -ErrorAction SilentlyContinue }

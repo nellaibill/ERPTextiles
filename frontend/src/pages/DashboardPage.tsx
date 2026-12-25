@@ -10,6 +10,7 @@ import { change, inrCompact, Legend, RankedBars, StackedColumns, StatTile, viz, 
 import { money, qty } from '../lib/format'
 import { DaySummaryButton } from './DaySummary'
 import { GettingStarted } from './GettingStarted'
+import { BackupStatusCard } from './BackupStatusCard'
 import { useFeature } from '../licence'
 
 type NameAmount = { name: string; amount: number; qty: number; count: number }
@@ -71,6 +72,7 @@ export function DashboardPage() {
         </Space>
       </Flex>
 
+      <BackupStatusCard />
       <GettingStarted fallback={<SetupReminder />} />
 
       {nothing && <Card><Empty description="Nothing to show for your role yet." /></Card>}

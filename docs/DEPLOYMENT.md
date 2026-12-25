@@ -89,6 +89,10 @@ laid out for 80 mm paper. Barcode labels print from **Inventory → Barcode labe
 - `-CopyTo` puts a second copy on another disk, a USB drive or a network share. **Keep one copy away from the server.**
   A backup on the same disk does not survive a failed disk, theft or ransomware. Take a USB copy home once a week.
 - It runs once straight away, so you know it works.
+- **The owner sees it on the dashboard.** Each nightly run writes `App_Data\backup-status.json`, and the dashboard
+  (Administrator only) shows a "last backup" card: green when last night's backup and its second copy worked, amber
+  when there is no second copy or backups are not set up, red when the last run failed or there has been no backup for
+  a day and a half. Manual and before-upgrade backups don't change it.
 
 Back up by hand at any time (before a year-end close, for example):
 
