@@ -264,31 +264,32 @@ public class LicenceCoreTests : IDisposable
     }
 
     [Fact]
-    public void Silver_refuses_a_third_login()
+    public void Silver_refuses_a_login_over_the_plan()
     {
+        var max = LicencePlans.DefaultLimits(Edition, LicenceTier.Silver).Logins!.Value; // 2 in the shops, 3 in the restaurant
         var svc = Service();
         svc.Install(Sign(Licence(LicenceTier.Silver)));
-        svc.RequireRoomForLogin(0);
-        svc.RequireRoomForLogin(1);
-        var e = Assert.Throws<LicenceRefusedException>(() => svc.RequireRoomForLogin(2));
-        Assert.StartsWith("Your Silver plan allows 2 logins. Call 94868 77453 to upgrade", e.Message);
+        for (var used = 0; used < max; used++) svc.RequireRoomForLogin(used);
+        var e = Assert.Throws<LicenceRefusedException>(() => svc.RequireRoomForLogin(max));
+        Assert.StartsWith($"Your Silver plan allows {max} logins. Call 94868 77453 to upgrade", e.Message);
 
-        // Three logins left over from before the licence: the owner's and the next one sign in, the third does not.
-        string[] users = ["1", "7", "9"];
-        svc.RequireLoginAllowed("1", users);
-        svc.RequireLoginAllowed("7", users);
-        Assert.Throws<LicenceRefusedException>(() => svc.RequireLoginAllowed("9", users));
+        // More logins left over from before the licence: the oldest ones (the owner's first) sign in, the next does not.
+        var users = Enumerable.Range(1, max + 1).Select(i => (i * 7).ToString()).ToArray();
+        foreach (var u in users[..max]) svc.RequireLoginAllowed(u, users);
+        Assert.Throws<LicenceRefusedException>(() => svc.RequireLoginAllowed(users[max], users));
     }
 
     [Fact]
     public void Devices_are_counted_while_in_use()
     {
+        var max = LicencePlans.DefaultLimits(Edition, LicenceTier.Silver).Devices!.Value;
         var svc = Service();
-        svc.Install(Sign(Licence(LicenceTier.Silver))); // 2 devices
+        svc.Install(Sign(Licence(LicenceTier.Silver)));
         svc.RequireDeviceAllowed("counter", "1");
         svc.RequireDeviceAllowed("phone", "1");
+        for (var i = 3; i <= max; i++) svc.RequireDeviceAllowed("till-" + i, "1");
         svc.RequireDeviceAllowed("counter", "2"); // the same device again is fine
-        Assert.Contains("2 devices", Assert.Throws<LicenceRefusedException>(() => svc.RequireDeviceAllowed("tablet", "2")).Message);
+        Assert.Contains($"{max} devices", Assert.Throws<LicenceRefusedException>(() => svc.RequireDeviceAllowed("tablet", "2")).Message);
 
         svc.ForgetDevice("phone"); // signed out
         svc.RequireDeviceAllowed("tablet", "2");
@@ -303,9 +304,11 @@ public class LicenceCoreTests : IDisposable
     {
         var svc = Service();
         svc.Install(Sign(Licence(LicenceTier.Gold)));
+        Assert.Equal(1, LicencePlans.DefaultLimits(Edition, LicenceTier.Gold).Branches);
         Assert.Contains("1 branch", Assert.Throws<LicenceRefusedException>(() => svc.RequireRoomForBranch(1)).Message);
         svc.Install(Sign(Licence(LicenceTier.Platinum)));
-        svc.RequireRoomForBranch(5);
+        if (LicencePlans.DefaultLimits(Edition, LicenceTier.Platinum).Branches is null) svc.RequireRoomForBranch(5);
+        else Assert.Throws<LicenceRefusedException>(() => svc.RequireRoomForBranch(5));
     }
 
     [Fact]
@@ -359,7 +362,7 @@ public class LicenceCoreTests : IDisposable
         svc.Install(Sign(Licence(LicenceTier.Silver)));
         var sum = LicenceSummary.From(svc, loginsUsed: 2);
         Assert.Equal("Silver", sum.Plan);
-        Assert.Equal(2, sum.LoginsAllowed);
+        Assert.Equal(LicencePlans.DefaultLimits(Edition, LicenceTier.Silver).Logins, sum.LoginsAllowed);
         Assert.Equal(2, sum.LoginsUsed);
         Assert.Equal(ThisMachine, sum.MachineCode);
         Assert.Empty(sum.Features);

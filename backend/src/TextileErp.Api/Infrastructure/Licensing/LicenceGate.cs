@@ -8,8 +8,11 @@ using Microsoft.AspNetCore.Http;
 
 namespace AllBiz.Licensing.Web;
 
-/// <summary>A route that needs a feature. Pattern segments match one by one ("*" matches any one segment); longer paths match too.</summary>
-public sealed class LicenceRoute(string pattern, string feature, bool writesOnly = false, Func<HttpContext, bool>? when = null)
+/// <summary>
+/// A route that needs a feature. Pattern segments match one by one ("*" matches any one segment); longer paths match too
+/// unless <paramref name="exact"/>. <paramref name="writesOnly"/>: reading stays open (lists other screens also use).
+/// </summary>
+public sealed class LicenceRoute(string pattern, string feature, bool writesOnly = false, Func<HttpContext, bool>? when = null, bool exact = false)
 {
     private readonly string[] segments = pattern.Trim('/').Split('/');
 
@@ -20,7 +23,7 @@ public sealed class LicenceRoute(string pattern, string feature, bool writesOnly
     {
         if (writesOnly && LicenceGate.IsRead(ctx.Request.Method)) return false;
         var parts = (ctx.Request.Path.Value ?? "").Trim('/').Split('/');
-        if (parts.Length < segments.Length) return false;
+        if (parts.Length < segments.Length || (exact && parts.Length != segments.Length)) return false;
         for (var i = 0; i < segments.Length; i++)
             if (segments[i] != "*" && !string.Equals(segments[i], parts[i], StringComparison.OrdinalIgnoreCase)) return false;
         return when?.Invoke(ctx) ?? true;
